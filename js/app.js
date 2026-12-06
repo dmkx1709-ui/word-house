@@ -9,6 +9,7 @@
   var FURNITURE = D.furniture;
   var THEMES = D.themes;
   var KEY = 'wordhouse.save.v1';
+  var COIN_ICON = '<span class="coin-icon" aria-hidden="true"></span>';
   var INTERVALS = [
     10 * 60 * 1000,
     24 * 60 * 60 * 1000,
@@ -460,7 +461,7 @@
       return '<button class="room-tab' + (active ? ' active' : '') + (unlocked ? '' : ' locked') + '" data-room="' + r.id + '">' +
         '<span class="room-emoji">' + (unlocked ? r.emoji : '🔒') + '</span>' +
         '<span>' + escapeHtml(r.name) + '</span>' +
-        (unlocked ? '' : '<span class="cost">🪙 ' + r.cost + '</span>') +
+        (unlocked ? '' : '<span class="cost">' + COIN_ICON + ' ' + r.cost + '</span>') +
         '</button>';
     }).join('');
   }
@@ -497,7 +498,7 @@
       ? '花 ' + conf.cost + ' 枚金币，多一间' + conf.name + '，可以摆下更多家具。'
       : '需要 ' + conf.cost + ' 枚金币，还差 ' + (conf.cost - state.bricks) + ' 枚。再背几个词吧。';
     var btn = byId('btnExpand');
-    btn.textContent = enough ? '花 ' + conf.cost + ' 🪙 扩建' : '还差 ' + (conf.cost - state.bricks) + ' 🪙';
+    btn.textContent = enough ? '花 ' + conf.cost + ' 枚金币扩建' : '还差 ' + (conf.cost - state.bricks) + ' 枚金币';
     btn.disabled = !enough;
     byId('expandBackdrop').classList.remove('hidden');
   }
@@ -625,7 +626,7 @@
     if (roomCount >= 12 && lockedRoom) {
       goal.textContent = state.bricks >= lockedRoom.cost
         ? ('可以扩建「' + lockedRoom.name + '」啦，点房间上方的锁 🔒')
-        : ('这间屋有点挤了，再攒 ' + (lockedRoom.cost - state.bricks) + ' 🪙 扩建' + lockedRoom.name);
+        : ('这间屋有点挤了，再攒 ' + (lockedRoom.cost - state.bricks) + ' 枚金币扩建' + lockedRoom.name);
     } else if (!next) {
       goal.textContent = '家具都收集齐了，小屋被你装得满满当当！';
     } else if (state.bricks >= next.price) {
@@ -670,7 +671,7 @@
     var done = state.stats.roomMissionDay === todayKey();
     btn.classList.toggle('hidden', !!roomMission);
     btn.disabled = done;
-    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 🪙';
+    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 枚金币';
   }
 
   function beginRoomMission() {
@@ -1282,7 +1283,7 @@
         '<div class="shop-emoji">' + f.emoji + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
-        '<div class="shop-meta"><span class="shop-price">🪙 ' + f.price + '</span>' + btn + '</div>' +
+        '<div class="shop-meta"><span class="shop-price">' + COIN_ICON + ' ' + f.price + '</span>' + btn + '</div>' +
         '</div>';
     }).join('');
     byId('shopBricks').textContent = state.bricks;
@@ -1768,8 +1769,8 @@
     var from = fromEl.getBoundingClientRect();
     if (!target.width) return;
     var b = document.createElement('div');
-    b.className = 'flying-brick';
-    b.textContent = '🪙';
+    b.className = 'flying-brick coin-icon';
+    b.setAttribute('aria-hidden', 'true');
     b.style.left = (from.left + from.width / 2) + 'px';
     b.style.top = (from.top + from.height / 2) + 'px';
     document.body.appendChild(b);
@@ -1792,7 +1793,7 @@
     bar.className = 'feedback-bar ' + (good ? 'good' : 'bad');
     if (good) {
       bar.innerHTML = '<div class="fb-emoji">🎉</div>' +
-        '<div class="fb-text"><div class="fb-title">太棒了！+1 🪙</div>' +
+        '<div class="fb-text"><div class="fb-title">太棒了！+1 ' + COIN_ICON + '</div>' +
         '<div class="fb-sub">' + escapeHtml(w.en) + ' · ' + escapeHtml(w.zh) + '</div></div>' +
         '<button class="btn" id="fbNext">继续</button>';
     } else {
@@ -2116,6 +2117,28 @@
     byId('startLessonVal').textContent = state.settings.startLesson;
     byId('themeRow').innerHTML = themeSwatchHtml();
     byId('houseName').value = state.houseName;
+    renderPetBondSettings();
+  }
+
+  function renderPetBondSettings() {
+    var pet = state.world.pet;
+    byId('petBondSettings').classList.toggle('hidden', !pet);
+    if (!pet) return;
+    byId('petBondSettingValue').textContent = '当前亲密度 ' + pet.bond + ' / ' + WORLD.maxPetBond;
+    byId('btnResetPetBond').disabled = pet.bond === 0;
+  }
+
+  function resetPetBond() {
+    var pet = state.world.pet;
+    if (!pet || !pet.bond) return;
+    if (!window.confirm('把宠物亲密度清零？亲密度互动需要重新解锁。')) return;
+    pet.bond = 0;
+    pet.bondDay = '';
+    pet.bondReadyAt = 0;
+    pet.bondActions = [];
+    save();
+    renderPetBondSettings();
+    toast('宠物亲密度已清零');
   }
 
   function parseWords(text) {
@@ -2533,6 +2556,7 @@
       if (f) importDataFile(f);
       e.target.value = '';
     });
+    byId('btnResetPetBond').addEventListener('click', resetPetBond);
     byId('btnReset').addEventListener('click', function () {
       if (!window.confirm('确定要重新开始吗？所有进度都会清空。')) return;
       if (!window.confirm('再确认一次：真的要清空小屋吗？')) return;
