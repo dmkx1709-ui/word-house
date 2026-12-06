@@ -489,10 +489,170 @@ body.in-session #main { height: 100%; }
 .mistake-btn { width: 100%; background: #FFF5EF; border-color: #F0C6B6; color: #9C5A45; font-size: 13px; }
 .mistake-btn b { color: #B4523A; font-size: 14px; }
 .badge.mistake { background: #FDE6E0; color: #B4523A; }
-.rhythm-row {
-  font-size: 13px; font-weight: 800; color: #8A6A4D; background: #FFF6E6;
-  border: 1px dashed #E8CFA9; padding: 7px 10px; border-radius: 12px; text-align: center;
+.mission-card {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid #c3d6b6;
+  border-radius: 18px;
+  background: #f3f8ee;
 }
+.mission-copy { flex: 1 1 12rem; }
+.mission-copy strong, .mission-copy span { display: block; }
+.mission-copy strong { font-size: 1.2rem; }
+.mission-copy span { margin-top: 2px; font-size: .85rem; }
+.mission-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.mission-actions .btn { min-height: 44px; padding: 6px 12px; }
+.study-record {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.study-record div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 7px 10px;
+  background: #f6f1e4;
+  border-radius: 10px;
+}
+.study-record dt { font-size: .85rem; }
+.study-record dd { margin: 0; font-weight: 800; }
+#dailyNewLimit { min-width: 56px; }
+
+/* ---------- 小屋周边 ---------- */
+.world-links { flex: none; margin: 2px 0 8px; }
+.world-links .btn {
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 6px;
+  border: 1px solid #c9d6b7;
+  background: #e9efda;
+  color: #415a40;
+}
+.world-body, #petCare { display: grid; gap: 12px; }
+.pet-choices, .seed-choices, .garden-plots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pet-choice, .seed-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 10px;
+  border: 1px solid #ddceb6;
+  border-radius: 14px;
+  background: #fff6e8;
+  color: var(--ink);
+  cursor: pointer;
+}
+.pet-choice span, .seed-choice span { font-size: .83rem; }
+.pet-choice svg, .seed-choice svg { pointer-events: none; }
+.pet-choice .pet-art { width: min(100%, 120px); height: 74px; }
+.pet-scene {
+  display: grid;
+  justify-items: center;
+  padding: 22px 12px 12px;
+  border: 1px solid #e5d0a8;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 50% 75%, #f7dbc3 0 25%, transparent 26%),
+    linear-gradient(#fff3db 0 67%, #edc99e 67%);
+}
+.pet-scene p { min-height: 1.4em; margin: 4px 0; font-weight: 700; }
+.pet-portrait { position: relative; width: 148px; height: 124px; }
+.pet-portrait .pet-art { display: block; width: 100%; height: 100%; }
+.pet-scarf {
+  display: none;
+  position: absolute;
+  top: 76%;
+  left: 41%;
+  width: 22%;
+  height: 8%;
+  border-radius: 4px;
+  border: 1px solid #934958;
+  background: #d8787e;
+  transform: rotate(-5deg);
+}
+.has-scarf .pet-scarf { display: block; }
+.pet-bounce { animation: petBounce .42s ease; }
+@keyframes petBounce { 40% { transform: translateY(-9px) rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .pet-bounce { animation: none; } }
+.pet-details .text-input { display: block; margin-top: 6px; }
+.care-choices, .world-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.world-body .btn { min-height: 44px; }
+.world-body .world-english { font-size: 1.18rem; font-weight: 700; }
+.world-english:empty { display: none; }
+.seed-art { width: 42px; height: 42px; }
+.seed-choice[aria-pressed="true"] { border-color: #6e965b; background: #eef3df; }
+.seed-choice:disabled { background: #f6f1e6; color: #685b4c; cursor: default; }
+.seed-choice:disabled .seed-art { opacity: .55; }
+.seed-choice small { font-size: .73rem; line-height: 1.35; }
+.garden-grounds {
+  padding: 13px 8px;
+  border: 1px solid #bdcc9c;
+  border-radius: 18px;
+  background: #dce7bd;
+}
+.garden-grounds.flower-fence { border: 4px dotted #b86e79; background: #e9efd0; }
+.garden-plot {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: #fffcef;
+  text-align: center;
+}
+.garden-plot h4 { margin: 0; font-size: .92rem; }
+.garden-plot .btn { margin: 0; padding: 4px; width: 100%; font-size: .79rem; }
+.plot-note, .plot-time { font-size: .74rem; }
+.plot-time { color: #55734e; font-variant-numeric: tabular-nums; }
+.plot-bed {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 17px;
+  background: radial-gradient(ellipse 48% 20% at 50% 77%, #b58662 75%, transparent 78%);
+}
+.plant-art { width: min(100%, 72px); height: 64px; }
+.garden-summary { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
+.garden-summary .btn { margin: 0; }
+.map-intro { padding: 12px; border-radius: 14px; background: #e8edda; color: #40533b; }
+.map-intro h3 { margin: 0 0 6px; font-size: 1rem; }
+.map-intro p { margin: 0 0 6px; font-size: .92rem; }
+.book-picker { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; }
+.book-picker .text-input { width: auto; min-height: 44px; }
+.map-frontier { padding: 13px; border: 1px dashed #d4c5a9; border-radius: 14px; background: #f5eee0; }
+.map-frontier p { margin: 4px 0 0; font-size: .88rem; }
+#mapBadgeCount { font-weight: 800; }
+.chapter-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.chapter { padding: 12px; border: 1px solid #c5d5b5; border-radius: 15px; background: #fffcf3; }
+.chapter h3 { font-size: 1.08rem; margin: 4px 0; }
+.chapter-lessons, .chapter p { font-size: .81rem; }
+.chapter p { margin: 5px 0; }
+.chapter progress { width: 100%; height: 12px; accent-color: #779865; }
+.chapter-badge { color: #597845; font-weight: 800; }
 
 /* ---------- 首页下半部分 ---------- */
 .home-panel { flex: none; padding: 13px 2px 0; display: flex; flex-direction: column; gap: 9px; }
