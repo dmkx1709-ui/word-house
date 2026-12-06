@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打开单词小屋</title>
+<style>
+  body { margin: 12vh auto; padding: 0 24px; max-width: 32rem; background: #fff8ec; color: #46392f; font: 1rem/1.5 system-ui, sans-serif; }
+  a { color: #466549; }
+</style>
+<main id="word-house-preview">
+  <h1>正在打开单词小屋</h1>
+  <p><a href="./">进入小屋</a></p>
+</main>
+<script>
+  async function updateGameCache() {
+    if (!('serviceWorker' in navigator)) return;
+    const registration = await navigator.serviceWorker.register('sw.js');
+    await registration.update();
+    const worker = registration.installing || registration.waiting || registration.active;
+    if (!worker) return;
+    await new Promise(function (resolve) {
+      function checkState() {
+        if (worker.state === 'activated' || worker.state === 'redundant') {
+          worker.removeEventListener('statechange', checkState);
+          resolve();
+        }
+      }
+      worker.addEventListener('statechange', checkState);
+      checkState();
+    });
+  }
+
+  // This page is fetched from the local preview server even when the game has an older offline cache.
+  const timeout = new Promise(function (resolve) { setTimeout(resolve, 8000); });
+  Promise.race([updateGameCache().catch(function () {}), timeout]).then(function () {
+    location.replace('./');
+  });
+</script>
+</html>

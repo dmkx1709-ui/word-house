@@ -1,13 +1,16 @@
-const CACHE = 'wordhouse-v9';
+const CACHE = 'wordhouse-v13';
 const FILES = [
   './',
   './index.html',
   './css/style.css',
   './js/data.js',
   './js/nce-data.js',
+  './js/world.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/courtyard.svg',
+  './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
@@ -23,7 +26,9 @@ self.addEventListener('install', function (e) {
 self.addEventListener('activate', function (e) {
   e.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+      return Promise.all(keys.filter(function (k) {
+        return /^wordhouse-v\d+$/.test(k) && k !== CACHE;
+      }).map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
 });
@@ -31,26 +36,15 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   if (e.request.method !== 'GET') return;
   var request = e.request;
+  if (!request.url.startsWith(self.registration.scope)) return;
   e.respondWith(
-    caches.match(request, { ignoreSearch: true }).then(function (cached) {
-      if (cached) {
-        // 先用缓存秒开，再在后台悄悄更新；网络被墙或断开也不影响打开
-        fetch(request).then(function (res) {
-          if (res && res.status === 200) {
-            var copy = res.clone();
-            caches.open(CACHE).then(function (c) { c.put(request, copy); });
-          }
-        }).catch(function () {});
-        return cached;
-      }
-      return fetch(request).then(function (res) {
-        if (res && res.status === 200) {
-          var copy = res.clone();
-          caches.open(CACHE).then(function (c) { c.put(request, copy); });
-        }
-        return res;
-      }).catch(function () {
-        return caches.match('./index.html');
+    caches.open(CACHE).then(function (cache) {
+      return cache.match(request, { ignoreSearch: true }).then(function (cached) {
+        if (cached) return cached;
+        return fetch(request).catch(function (error) {
+          if (request.mode === 'navigate') return cache.match('./index.html');
+          throw error;
+        });
       });
     })
   );

@@ -27,6 +27,22 @@
   <main id="main">
     <section class="screen active" id="screen-home">
       <div class="room-tabs" id="roomTabs"></div>
+      <nav class="home-actions world-links" aria-label="探索小屋周边">
+        <button class="btn" id="btnPet">🐾 宠物</button>
+        <button class="btn" id="btnGarden">🌱 花园</button>
+        <button class="btn" id="btnMap">🗺️ 学习地图</button>
+      </nav>
+      <section class="mission-card hidden" id="roomMission" aria-label="英文小屋任务">
+        <div class="mission-copy">
+          <strong id="missionPrompt" lang="en"></strong>
+          <span id="missionStatus" aria-live="polite">读读英文，再点屋里的物品。</span>
+        </div>
+        <div class="mission-actions">
+          <button class="btn soft" id="btnMissionSpeak">听一听</button>
+          <button class="btn soft" id="btnMissionHint">提示</button>
+          <button class="btn soft" id="btnMissionExit">退出</button>
+        </div>
+      </section>
       <div class="room" id="room" data-theme="cream" data-sky="day">
         <div class="wall"></div>
         <div class="floor"></div>
@@ -93,19 +109,104 @@
         </div>
         <div class="goal-line" id="goalLine">再答对 5 个词，就能买下 🛋️ 小沙发</div>
         <div class="energy-row">
-          <span class="energy-pill">⚡ 体力 <b id="energyLeft">15</b><span class="muted">/15</span></span>
+          <span class="energy-pill">新词剩余 <b id="energyLeft">8</b><span class="muted">/<span id="energyLimit">8</span></span></span>
           <span class="round-pill">今日 <b id="roundsUsed">0</b><span class="muted">/3 轮</span></span>
         </div>
         <button class="btn primary big" id="btnStart">
-          <span class="btn-main" id="startLabel">开始今天的小任务</span>
+          <span class="btn-main" id="startLabel">开始单词练习</span>
           <small id="startSub">新词 8 · 复习 0</small>
         </button>
+        <button class="btn soft" id="btnMission">英文小屋任务 · 3 🧱</button>
         <div class="home-actions three">
           <button class="btn soft" id="btnShop"><span>🛋️</span>家具店</button>
           <button class="btn soft" id="btnDecorate"><span>🪄</span>布置</button>
           <button class="btn soft" id="btnWordbook"><span>📖</span>单词本</button>
         </div>
         <button class="btn soft mistake-btn hidden" id="btnMistakes">📕 错题复习 <b id="mistakeCount">0</b> 个</button>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-pet">
+      <div class="screen-head">
+        <button class="icon-btn" data-back aria-label="返回">←</button>
+        <h2>宠物小屋</h2>
+        <div></div>
+      </div>
+      <div class="world-body">
+        <section class="card" id="petAdoption">
+          <h3>领养一位小伙伴</h3>
+          <p class="muted">挑一只你喜欢的宠物。它会一直在小屋等你回来。</p>
+          <div id="petChoices" class="pet-choices"></div>
+        </section>
+        <div id="petCare" class="hidden">
+          <div class="pet-scene" id="petScene">
+            <div class="pet-portrait" id="petPortrait"></div>
+            <p id="petMood" role="status"></p>
+          </div>
+          <section class="card pet-details">
+            <label for="petName">小伙伴的名字</label>
+            <input class="text-input" id="petName" type="text" maxlength="12" autocomplete="off">
+            <p>亲密度 <b id="petBond">0</b></p>
+            <div id="petCareChoices" class="care-choices"></div>
+            <button class="btn soft" id="btnPetScarf" aria-pressed="false">戴围巾</button>
+          </section>
+          <section class="card">
+            <h3>英文照顾任务</h3>
+            <p id="petPrompt" class="world-english" lang="en"></p>
+            <p id="petChallengeStatus" role="status"></p>
+            <div class="world-controls" id="petHintControls">
+              <button class="btn soft" id="btnPetSpeak">听指令</button>
+              <button class="btn soft" id="btnPetHint">看提示</button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-garden">
+      <div class="screen-head">
+        <button class="icon-btn" data-back aria-label="返回">←</button>
+        <h2>小屋花园</h2>
+        <div></div>
+      </div>
+      <div class="world-body">
+        <section class="card">
+          <h3>种子篮</h3>
+          <div class="seed-choices" id="gardenSeeds"></div>
+        </section>
+        <section class="garden-grounds" id="gardenGrounds" aria-label="花园地块">
+          <div id="gardenPlots" class="garden-plots"></div>
+        </section>
+        <section class="card garden-summary">
+          <div>
+            <h3>收获篮</h3>
+            <p id="gardenHarvests"></p>
+          </div>
+          <button class="btn soft" id="btnGardenFence" aria-pressed="false">布置花边围栏</button>
+        </section>
+      </div>
+    </section>
+
+    <section class="screen" id="screen-map">
+      <div class="screen-head">
+        <button class="icon-btn" data-back aria-label="返回">←</button>
+        <h2>学习地图</h2>
+        <div></div>
+      </div>
+      <div class="world-body">
+        <div class="map-intro">
+          <h3 id="mapBookTitle">新概念英语 · 第一册</h3>
+          <label class="book-picker hidden" id="mapBookRow" for="mapBook">查看册次
+            <select class="text-input" id="mapBook"></select>
+          </label>
+          <p>答对完整章节的每个词，就能领纪念章和砖块。</p>
+          <span id="mapBadgeCount"></span>
+        </div>
+        <ol id="chapterMap" class="chapter-map"></ol>
+        <div class="map-frontier">
+          <strong>下一站待开放</strong>
+          <p>加入新的教材词表后，地图会继续展开。</p>
+        </div>
       </div>
     </section>
 
@@ -179,8 +280,23 @@
       <div class="settings-body">
         <section class="card">
           <h3>每天的学习量</h3>
-          <p class="muted">每天最多 3 轮，每轮 5 个新词，共 15 个。复习不占体力，但计入 3 轮；错题复习每天一次，不占轮次。</p>
-          <div class="rhythm-row">⚡ 15 体力 · 3 轮</div>
+          <p class="muted">最多 3 轮，每轮最多 5 个新词。复习只计轮次，错题复习另算。</p>
+          <div class="slider-row">
+            <label for="dailyNewLimit">每日新词上限</label>
+            <input type="range" id="dailyNewLimit" min="4" max="15" step="1" value="8">
+            <output id="dailyNewLimitVal" for="dailyNewLimit">8</output>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3>学习记录</h3>
+          <dl class="study-record">
+            <div><dt>今日新词</dt><dd id="reportNew">0</dd></div>
+            <div><dt>今日复习</dt><dd id="reportReview">0</dd></div>
+            <div><dt>到期复习</dt><dd id="reportDue">0</dd></div>
+            <div><dt>错题本</dt><dd id="reportMistakes">0</dd></div>
+          </dl>
+          <p class="muted">按答过的单词计数。同一个词当天重复复习只计一次；自由练习另算。</p>
         </section>
 
         <section class="card">
@@ -191,6 +307,9 @@
 
         <section class="card">
           <h3>新词从第几课开始</h3>
+          <label class="book-picker hidden" id="learningBookRow" for="learningBook">学习册次
+            <select class="text-input" id="learningBook"></select>
+          </label>
           <p class="muted">如果她已经学过前面的课，把这里调到当前课，前面的词不会再来占新词名额。</p>
           <div class="slider-row">
             <input type="range" id="startLesson" min="1" max="35" step="1" value="1">
@@ -243,7 +362,7 @@
     <div class="onboard-emoji">🏡</div>
     <h2>欢迎来到单词小屋</h2>
     <p>每答对一个单词，就赚到 <b>一块砖</b>。<br>用砖块买家具，把小屋变成你喜欢的样子。</p>
-    <p class="muted">每天 3 轮 · 每轮 5 个新词 · 体力 15</p>
+    <p class="muted">每天最多 3 轮，新词数量可以在设置里调整。</p>
     <input class="text-input" id="houseNameInput" maxlength="12" placeholder="给小屋起个名字（MY ROOM）" autocomplete="off" spellcheck="false">
     <p class="muted">先选一面墙纸吧：</p>
     <div class="theme-row" id="onboardThemes"></div>
@@ -266,6 +385,7 @@
 
 <script src="js/data.js"></script>
 <script src="js/nce-data.js"></script>
+<script src="js/world.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
