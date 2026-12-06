@@ -24,14 +24,29 @@
     { id: 'study', name: '书房', emoji: '📚', cost: 150, theme: 'pink' },
     { id: 'attic', name: '阁楼', emoji: '🪟', cost: 240, theme: 'cream' }
   ];
-  var MAX_ROUNDS = 3;
+  var MAX_ROUNDS = 5;
   var NEW_PER_ROUND = 5;
+  var MAX_NEW_PER_DAY = MAX_ROUNDS * NEW_PER_ROUND;
   var REVIEWS_PER_ROUND = 8;
   var MISTAKE_PER_SESSION = 5;
   var MISTAKE_BRICKS_PER_DAY = 5;
   var MISSION_REWARD = 3;
   var PET_REWARD = 2;
   var CHAPTER_REWARD = 12;
+  var PET_SPOTS = [
+    { x: 25, y: 88 }, { x: 48, y: 93 }, { x: 73, y: 86 }
+  ];
+  var PET_ACTIVITIES = [
+    { id: 'walk', duration: 2900 },
+    { id: 'look', duration: 3200 },
+    { id: 'play', duration: 3800 },
+    { id: 'rest', duration: 7100 }
+  ];
+  var PET_TRICKS = [
+    { id: 'greet', label: '打招呼', en: 'Say hello!', bond: 2 },
+    { id: 'walk', label: '叫它过来', en: 'Come here!', bond: 8 },
+    { id: 'play', label: '小表演', en: 'Do a trick!', bond: 15 }
+  ];
   var ROOM_MISSIONS = [
     { target: 'window', prompt: 'Touch the window.', hint: '点一下窗户。' },
     { target: 'door', prompt: 'Find the door.', hint: '找到门，点一下。' },
@@ -42,6 +57,9 @@
   var state = null;
   var session = null;
   var roomMission = null;
+  var petActivity = 'look';
+  var petSpot = 1;
+  var petTimer = null;
   var selectedSeed = 'flower';
   var mapBookId = WORLD.firstBook;
   var wordMap = {};
@@ -95,7 +113,7 @@
 
   function defaultState() {
     return {
-      v: 3,
+      v: 4,
       bricks: 20,
       owned: ['f_rug', 'f_cushion', 'f_plant'],
       placed: [
@@ -109,7 +127,7 @@
       sky: 'day',
       lights: true,
       houseName: 'MY ROOM',
-      settings: { newPerDay: 8, book: defaultBook().id, startLesson: 1, hasDailyNewLimit: true },
+      settings: { newPerDay: MAX_NEW_PER_DAY, book: defaultBook().id, startLesson: 1, hasDailyNewLimit: true },
       progress: {},
       customWords: [],
       world: WORLD.normalizeWorld(),
@@ -137,10 +155,13 @@
     if (!Array.isArray(s.stats.days)) s.stats.days = [];
     if (!s.progress || typeof s.progress !== 'object') s.progress = {};
     s.bricks = Math.max(0, Number(s.bricks) || 0);
-    // 旧版固定放行 15 个新词，存档里的 newPerDay 字段并未生效。
-    s.settings.newPerDay = raw.settings && raw.settings.hasDailyNewLimit
-      ? clamp(Math.round(Number(s.settings.newPerDay)) || 8, 4, 15)
-      : (raw.onboarded ? 15 : 8);
+    // 将原先的两个默认档升级到五轮的容量，沿用其他已设定的数字。
+    var oldNewLimit = Math.round(Number(s.settings.newPerDay));
+    var useNewDefault = !raw.settings || !raw.settings.hasDailyNewLimit ||
+      (Number(raw.v) < 4 && (oldNewLimit === 8 || oldNewLimit === 15));
+    s.settings.newPerDay = useNewDefault
+      ? MAX_NEW_PER_DAY
+      : clamp(oldNewLimit || MAX_NEW_PER_DAY, 4, MAX_NEW_PER_DAY);
     s.settings.hasDailyNewLimit = true;
     var book = WORLD.findById(BOOKS, s.settings.book) || defaultBook();
     s.settings.book = book.id;
@@ -362,6 +383,7 @@
     });
     var active = byId('screen-' + name);
     if (active) active.scrollTop = 0;
+    schedulePetActivity(1600);
   }
 
   function toast(msg) {
@@ -438,7 +460,7 @@
       return '<button class="room-tab' + (active ? ' active' : '') + (unlocked ? '' : ' locked') + '" data-room="' + r.id + '">' +
         '<span class="room-emoji">' + (unlocked ? r.emoji : '🔒') + '</span>' +
         '<span>' + escapeHtml(r.name) + '</span>' +
-        (unlocked ? '' : '<span class="cost">🧱 ' + r.cost + '</span>') +
+        (unlocked ? '' : '<span class="cost">🪙 ' + r.cost + '</span>') +
         '</button>';
     }).join('');
   }
@@ -472,10 +494,10 @@
     byId('expandEmoji').textContent = conf.emoji;
     byId('expandTitle').textContent = '扩建「' + conf.name + '」';
     byId('expandDesc').textContent = enough
-      ? '花 ' + conf.cost + ' 块砖，多一间' + conf.name + '，可以摆下更多家具。'
-      : '需要 ' + conf.cost + ' 块砖，还差 ' + (conf.cost - state.bricks) + ' 块。再背几个词吧。';
+      ? '花 ' + conf.cost + ' 枚金币，多一间' + conf.name + '，可以摆下更多家具。'
+      : '需要 ' + conf.cost + ' 枚金币，还差 ' + (conf.cost - state.bricks) + ' 枚。再背几个词吧。';
     var btn = byId('btnExpand');
-    btn.textContent = enough ? '花 ' + conf.cost + ' 🧱 扩建' : '还差 ' + (conf.cost - state.bricks) + ' 🧱';
+    btn.textContent = enough ? '花 ' + conf.cost + ' 🪙 扩建' : '还差 ' + (conf.cost - state.bricks) + ' 🪙';
     btn.disabled = !enough;
     byId('expandBackdrop').classList.remove('hidden');
   }
@@ -492,7 +514,7 @@
     var rs = state.rooms[id];
     if (!conf || !rs) return;
     if (!rs.unlocked) {
-      if (state.bricks < conf.cost) { toast('还差 ' + (conf.cost - state.bricks) + ' 块砖'); return; }
+      if (state.bricks < conf.cost) { toast('还差 ' + (conf.cost - state.bricks) + ' 枚金币'); return; }
       state.bricks -= conf.cost;
       rs.unlocked = true;
       save();
@@ -575,6 +597,7 @@
     applyLights();
     renderRoomTabs();
     renderRoom();
+    renderPetActivity();
 
     var cs = completionStats();
     byId('completionText').textContent = cs.owned + ' / ' + cs.total;
@@ -584,6 +607,7 @@
     byId('energyLeft').textContent = prev.energyLeft;
     byId('energyLimit').textContent = state.settings.newPerDay;
     byId('roundsUsed').textContent = prev.roundsUsed;
+    byId('roundsLimit').textContent = MAX_ROUNDS;
     renderMissionButton();
 
     var roomCount = state.placed.filter(function (p) {
@@ -601,7 +625,7 @@
     if (roomCount >= 12 && lockedRoom) {
       goal.textContent = state.bricks >= lockedRoom.cost
         ? ('可以扩建「' + lockedRoom.name + '」啦，点房间上方的锁 🔒')
-        : ('这间屋有点挤了，再攒 ' + (lockedRoom.cost - state.bricks) + ' 🧱 扩建' + lockedRoom.name);
+        : ('这间屋有点挤了，再攒 ' + (lockedRoom.cost - state.bricks) + ' 🪙 扩建' + lockedRoom.name);
     } else if (!next) {
       goal.textContent = '家具都收集齐了，小屋被你装得满满当当！';
     } else if (state.bricks >= next.price) {
@@ -646,7 +670,7 @@
     var done = state.stats.roomMissionDay === todayKey();
     btn.classList.toggle('hidden', !!roomMission);
     btn.disabled = done;
-    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 🧱';
+    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 🪙';
   }
 
   function beginRoomMission() {
@@ -688,7 +712,7 @@
       updateBricks();
       flyBrick(target);
       sfxCorrect();
-      toast('找到啦！获得 ' + MISSION_REWARD + ' 块砖');
+      toast('找到啦！获得 ' + MISSION_REWARD + ' 枚金币');
     }
     closeRoomMission();
   }
@@ -702,11 +726,73 @@
     return WORLD.care[pet.challenges % WORLD.care.length];
   }
 
+  function renderPetActivity() {
+    var pet = state.world.pet;
+    var roomPet = byId('roomPet');
+    roomPet.classList.toggle('hidden', !pet);
+    if (!pet) return;
+
+    var kind = WORLD.findById(WORLD.pets, pet.kind);
+    var name = pet.name || kind.name;
+    var spot = PET_SPOTS[petSpot];
+    roomPet.setAttribute('aria-label', '去看' + name);
+    ['roomPet', 'petPortrait'].forEach(function (id) {
+      var avatar = byId(id);
+      if (avatar.dataset.kind !== pet.kind) {
+        avatar.dataset.kind = pet.kind;
+        avatar.innerHTML = '<span class="pet-avatar">' + courtyardArt(pet.kind, 'pet-art') +
+          '<span class="pet-scarf" aria-hidden="true"></span></span>';
+      }
+      avatar.dataset.activity = petActivity;
+      avatar.style.setProperty('--pet-x', spot.x + '%');
+      avatar.classList.toggle('has-scarf', pet.scarf);
+    });
+    roomPet.style.setProperty('--pet-y', spot.y + '%');
+
+    var descriptions = {
+      walk: '正在屋里到处走走。',
+      look: '停下来四处看看。',
+      play: kind.play,
+      rest: kind.rest,
+      care: '正和你待在一起。',
+      greet: '抬起头向你打招呼。'
+    };
+    byId('petActivity').textContent = name + descriptions[petActivity];
+  }
+
+  function petIsOnScreen() {
+    return !document.hidden && state.world.pet && (
+      byId('screen-home').classList.contains('active') || byId('screen-pet').classList.contains('active')
+    );
+  }
+
+  function schedulePetActivity(delay) {
+    clearTimeout(petTimer);
+    if (!petIsOnScreen()) return;
+
+    petTimer = setTimeout(function () {
+      if (!petIsOnScreen()) return;
+      var choices = PET_ACTIVITIES.filter(function (activity) {
+        return activity.id !== petActivity;
+      });
+      var next = choices[Math.floor(Math.random() * choices.length)];
+      petActivity = next.id;
+      if (next.id === 'walk') {
+        var spots = PET_SPOTS.map(function (_, index) { return index; }).filter(function (index) {
+          return index !== petSpot;
+        });
+        petSpot = spots[Math.floor(Math.random() * spots.length)];
+      }
+      renderPetActivity();
+      schedulePetActivity(next.duration + Math.random() * 1600);
+    }, delay);
+  }
+
   function renderPetChallenge() {
     var pet = state.world.pet;
     var done = pet.challengeDay === todayKey();
     byId('petPrompt').textContent = done ? '' : currentPetTask(pet).prompt;
-    byId('petChallengeStatus').textContent = done ? '今天的英文任务完成了！' : '选一个照顾动作，完成可得 ' + PET_REWARD + ' 块砖。';
+    byId('petChallengeStatus').textContent = done ? '今天的英文任务完成了！' : '选一个照顾动作，完成可得 ' + PET_REWARD + ' 枚金币。';
     byId('petHintControls').classList.toggle('hidden', done);
   }
 
@@ -724,30 +810,71 @@
     }
 
     var kind = WORLD.findById(WORLD.pets, pet.kind);
-    byId('petPortrait').innerHTML = courtyardArt(pet.kind, 'pet-art') + '<span class="pet-scarf" aria-hidden="true"></span>';
     byId('petName').value = pet.name;
     byId('petName').placeholder = kind.name;
-    byId('petMood').textContent = (pet.name || kind.name) + '在等你一起玩。';
-    byId('petBond').textContent = pet.bond;
+    byId('petMood').textContent = '';
+    byId('petBond').textContent = pet.bond + ' / ' + WORLD.maxPetBond;
     byId('petCareChoices').innerHTML = WORLD.care.map(function (action) {
       return '<button class="btn soft" data-care="' + action.id + '">' + action.label + '</button>';
     }).join('');
+    byId('petTricks').innerHTML = PET_TRICKS.map(function (trick) {
+      return '<button class="btn soft" data-pet-trick="' + trick.id + '">' + trick.label +
+        '<small>亲密度 ' + trick.bond + '</small></button>';
+    }).join('');
+    updatePetTricks(pet.bond);
+    updatePetBondPace();
     renderPetScarf();
     renderPetChallenge();
   }
 
   function renderPetScarf() {
     var scarf = state.world.pet.scarf;
-    byId('petPortrait').classList.toggle('has-scarf', scarf);
+    renderPetActivity();
     byId('btnPetScarf').setAttribute('aria-pressed', String(scarf));
     byId('btnPetScarf').textContent = scarf ? '取下围巾' : '戴围巾';
+  }
+
+  function updatePetTricks(bond) {
+    PET_TRICKS.forEach(function (trick) {
+      $('[data-pet-trick="' + trick.id + '"]', byId('petTricks')).disabled = bond < trick.bond;
+    });
+  }
+
+  function updatePetBondPace() {
+    var pet = state.world.pet;
+    if (!pet || !byId('screen-pet').classList.contains('active')) return;
+    var remaining = WORLD.petBondChances(pet, todayKey());
+    var seconds = Math.ceil(WORLD.petBondCooldown(pet, Date.now()) / 1000);
+    var message;
+    if (pet.bond >= WORLD.maxPetBond) {
+      message = '亲密度满啦，随时都可以一起玩。';
+    } else if (!remaining) {
+      message = '今天的亲密度已经拿满啦，明天还可以继续。';
+    } else if (seconds > 0) {
+      message = '再过 ' + seconds + ' 秒，可以用另一种照顾增加亲密度。';
+    } else {
+      message = '今天还能通过 ' + remaining + ' 种不同的照顾增加亲密度。';
+    }
+    var indicator = byId('petBondPace');
+    if (indicator.textContent !== message) indicator.textContent = message;
+  }
+
+  function askPetToDoTrick(trick) {
+    var pet = state.world.pet;
+    if (!pet || !trick || pet.bond < trick.bond) return;
+    if (trick.id === 'walk') petSpot = 1;
+    petActivity = trick.id;
+    renderPetActivity();
+    byId('petMood').textContent = trick.id === 'walk' ? '它来到你身边啦！' : '';
+    speak(trick.en);
+    schedulePetActivity(3000);
   }
 
   function careForPet(action, button) {
     var pet = state.world.pet;
     if (!pet || !action) return;
-    pet.bond++;
     var day = todayKey();
+    var earnedBond = WORLD.rewardPetCare(pet, action, day, Date.now());
     var taskPending = pet.challengeDay !== day;
     var rewarded = taskPending && action.id === currentPetTask(pet).id;
     if (rewarded) {
@@ -757,8 +884,13 @@
       state.stats.bricksEarned = (state.stats.bricksEarned || 0) + PET_REWARD;
     }
     save();
-    byId('petBond').textContent = pet.bond;
-    byId('petMood').textContent = action.response;
+    byId('petBond').textContent = pet.bond + ' / ' + WORLD.maxPetBond;
+    updatePetTricks(pet.bond);
+    updatePetBondPace();
+    byId('petMood').textContent = action.response + (earnedBond ? ' 亲密度 +1' : '');
+    petActivity = 'care';
+    renderPetActivity();
+    schedulePetActivity(3000);
     var portrait = byId('petPortrait');
     portrait.classList.remove('pet-bounce');
     void portrait.offsetWidth;
@@ -768,7 +900,7 @@
       updateBricks();
       flyBrick(button);
       sfxCorrect();
-      toast('完成英文照顾任务，获得 ' + PET_REWARD + ' 块砖');
+      toast('完成英文照顾任务，获得 ' + PET_REWARD + ' 枚金币');
     } else {
       if (taskPending) byId('petChallengeStatus').textContent = '它很开心。再读读指令，看看英文任务需要哪一个动作。';
       sfxPop();
@@ -883,7 +1015,7 @@
       var detail = chapter.missingLessons.length
         ? '<p>待补第 ' + chapter.missingLessons.join('、') + ' 课，补齐后开放纪念章。</p>' : '';
       var reward = badges[chapter.index] ? '<p class="chapter-badge">纪念章已获得</p>' :
-        chapter.complete ? '<button class="btn soft" data-chapter="' + chapter.index + '">领取纪念章与 ' + CHAPTER_REWARD + ' 块砖</button>' : '';
+        chapter.complete ? '<button class="btn soft" data-chapter="' + chapter.index + '">领取纪念章与 ' + CHAPTER_REWARD + ' 枚金币</button>' : '';
       return '<li class="chapter">' + title +
         '<p>答对 ' + chapter.practiced + ' / ' + chapter.words + ' 个已收录单词</p>' +
         '<progress aria-label="' + escapeHtml(chapter.name) + '答对的词数" value="' + chapter.practiced + '" max="' + chapter.words + '"></progress>' +
@@ -904,7 +1036,7 @@
     updateBricks();
     renderChapterMap();
     sfxCorrect();
-    toast('获得「' + chapter.name + '」纪念章和 ' + CHAPTER_REWARD + ' 块砖');
+    toast('获得「' + chapter.name + '」纪念章和 ' + CHAPTER_REWARD + ' 枚金币');
   }
 
   /* ---------------- 房间里的家具 ---------------- */
@@ -1141,7 +1273,7 @@
       } else if (owned) {
         btn = '<button class="shop-btn go" data-buy="' + f.id + '">' + (placed ? '调整位置' : '去摆放') + '</button>';
       } else if (!canBuy) {
-        btn = '<button class="shop-btn" disabled>砖块不够</button>';
+        btn = '<button class="shop-btn" disabled>金币不够</button>';
       } else {
         btn = '<button class="shop-btn" data-buy="' + f.id + '">买下</button>';
       }
@@ -1150,7 +1282,7 @@
         '<div class="shop-emoji">' + f.emoji + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
-        '<div class="shop-meta"><span class="shop-price">🧱 ' + f.price + '</span>' + btn + '</div>' +
+        '<div class="shop-meta"><span class="shop-price">🪙 ' + f.price + '</span>' + btn + '</div>' +
         '</div>';
     }).join('');
     byId('shopBricks').textContent = state.bricks;
@@ -1163,7 +1295,7 @@
       return;
     }
     if (state.bricks < item.price) {
-      toast('还差 ' + (item.price - state.bricks) + ' 块砖，再背几个词吧');
+      toast('还差 ' + (item.price - state.bricks) + ' 枚金币，再背几个词吧');
       sfxWrong();
       return;
     }
@@ -1637,7 +1769,7 @@
     if (!target.width) return;
     var b = document.createElement('div');
     b.className = 'flying-brick';
-    b.textContent = '🧱';
+    b.textContent = '🪙';
     b.style.left = (from.left + from.width / 2) + 'px';
     b.style.top = (from.top + from.height / 2) + 'px';
     document.body.appendChild(b);
@@ -1660,7 +1792,7 @@
     bar.className = 'feedback-bar ' + (good ? 'good' : 'bad');
     if (good) {
       bar.innerHTML = '<div class="fb-emoji">🎉</div>' +
-        '<div class="fb-text"><div class="fb-title">太棒了！+1 🧱</div>' +
+        '<div class="fb-text"><div class="fb-title">太棒了！+1 🪙</div>' +
         '<div class="fb-sub">' + escapeHtml(w.en) + ' · ' + escapeHtml(w.zh) + '</div></div>' +
         '<button class="btn" id="fbNext">继续</button>';
     } else {
@@ -1762,7 +1894,7 @@
       byId('summaryTitle').textContent = s.correctCount > 0 ? '今天的小屋又亮了一点' : '慢慢来，小屋不会跑';
 
       var msg;
-      if (s.free) msg = '这是自由练习，答对的词也会变成砖块。';
+      if (s.free) msg = '这是自由练习，答对的词也会变成金币。';
       else if (s.correctCount === 0) msg = '没关系，明天它们还会来找你玩。';
       else if (s.introduced.size > 0) msg = '认识了 ' + s.introduced.size + ' 个新朋友，去小屋看看还缺什么吧。';
       else msg = '复习做得很稳，小屋又舒服了一点。';
@@ -1782,7 +1914,7 @@
   function quitSession() {
     if (!session) { showScreen('home'); renderHome(); return; }
     if (session.idx > 0 || (session.learnIdx || 0) > 0) {
-      if (!window.confirm('先不学了吗？已经赚到的砖块会保存下来。')) return;
+      if (!window.confirm('先不学了吗？已经赚到的金币会保存下来。')) return;
     }
     session = null;
     document.body.classList.remove('in-session');
@@ -2160,10 +2292,13 @@
       closeRoomMission();
       byId('btnMission').focus();
     });
-    byId('btnPet').addEventListener('click', function () {
+    function openPet() {
       renderPet();
       showScreen('pet');
-    });
+      updatePetBondPace();
+    }
+    byId('btnPet').addEventListener('click', openPet);
+    byId('roomPet').addEventListener('click', openPet);
     byId('btnGarden').addEventListener('click', function () {
       renderGarden();
       showScreen('garden');
@@ -2178,9 +2313,15 @@
       if (!button || state.world.pet) return;
       var kind = WORLD.findById(WORLD.pets, button.dataset.adopt);
       if (!kind) return;
-      state.world.pet = { kind: kind.id, name: '', bond: 0, scarf: false, challengeDay: '', challenges: 0 };
+      state.world.pet = {
+        kind: kind.id, name: '', bond: 0, bondDay: '', bondReadyAt: 0, bondActions: [],
+        scarf: false, challengeDay: '', challenges: 0
+      };
+      petActivity = 'look';
+      petSpot = 1;
       save();
       renderPet();
+      schedulePetActivity(1600);
       byId('petName').focus();
       sfxPop();
     });
@@ -2188,10 +2329,15 @@
       if (!state.world.pet) return;
       state.world.pet.name = e.target.value.trim().slice(0, 12);
       save();
+      renderPetActivity();
     });
     byId('petCareChoices').addEventListener('click', function (e) {
       var button = e.target.closest('[data-care]');
       if (button) careForPet(WORLD.findById(WORLD.care, button.dataset.care), button);
+    });
+    byId('petTricks').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-pet-trick]');
+      if (button) askPetToDoTrick(WORLD.findById(PET_TRICKS, button.dataset.petTrick));
     });
     byId('btnPetScarf').addEventListener('click', function () {
       var pet = state.world.pet;
@@ -2327,7 +2473,7 @@
     });
 
     byId('dailyNewLimit').addEventListener('input', function (e) {
-      state.settings.newPerDay = clamp(Number(e.target.value), 4, 15);
+      state.settings.newPerDay = clamp(Number(e.target.value), 4, MAX_NEW_PER_DAY);
       byId('dailyNewLimitVal').textContent = state.settings.newPerDay;
       save();
     });
@@ -2444,7 +2590,7 @@
       e.target.click();
     });
     room.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.room-item')) return;
+      if (e.target.closest('.room-item, #roomPet')) return;
       if (e.target.closest('#window') || e.target.closest('#stringLights') ||
         e.target.closest('#wallClock') || e.target.closest('#door') ||
         e.target.closest('#lightSwitch') || e.target.closest('#roomToolbar')) return;
@@ -2459,10 +2605,12 @@
     });
 
     document.addEventListener('visibilitychange', function () {
+      schedulePetActivity(1600);
       if (!document.hidden) {
         updateClock();
         renderMissionButton();
         updateGardenGrowth();
+        updatePetBondPace();
         if (byId('screen-pet').classList.contains('active') && state.world.pet) renderPetChallenge();
       }
     });
@@ -2509,7 +2657,11 @@
     updateClock();
     updateBricks();
     setInterval(updateClock, 20000);
-    setInterval(updateGardenGrowth, 1000);
+    setInterval(function () {
+      updateGardenGrowth();
+      updatePetBondPace();
+    }, 1000);
+    schedulePetActivity(1600);
     setupResize();
     registerSW();
     pickVoice();

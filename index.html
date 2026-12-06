@@ -19,7 +19,7 @@
   <header class="topbar">
     <div class="brand"><span class="brand-house">🏡</span><span>单词小屋</span></div>
     <div class="top-actions">
-      <button class="brick-chip" id="brickChip" aria-label="砖块数量">🧱<span id="brickCount">20</span></button>
+      <button class="brick-chip" id="brickChip" aria-label="金币数量">🪙<span id="brickCount">20</span></button>
       <button class="icon-btn" id="btnSettings" aria-label="设置">⚙️</button>
     </div>
   </header>
@@ -94,6 +94,7 @@
         <div class="outlet" aria-hidden="true"></div>
 
         <div class="room-items" id="roomItems"></div>
+        <button class="room-pet hidden" id="roomPet" type="button" aria-label="去看宠物"></button>
 
         <div class="room-toolbar hidden" id="roomToolbar">
           <span id="toolbarName">家具</span>
@@ -109,14 +110,14 @@
         </div>
         <div class="goal-line" id="goalLine">再答对 5 个词，就能买下 🛋️ 小沙发</div>
         <div class="energy-row">
-          <span class="energy-pill">新词剩余 <b id="energyLeft">8</b><span class="muted">/<span id="energyLimit">8</span></span></span>
-          <span class="round-pill">今日 <b id="roundsUsed">0</b><span class="muted">/3 轮</span></span>
+          <span class="energy-pill">新词剩余 <b id="energyLeft">25</b><span class="muted">/<span id="energyLimit">25</span></span></span>
+          <span class="round-pill">今日 <b id="roundsUsed">0</b><span class="muted">/<span id="roundsLimit">5</span> 轮</span></span>
         </div>
         <button class="btn primary big" id="btnStart">
           <span class="btn-main" id="startLabel">开始单词练习</span>
-          <small id="startSub">新词 8 · 复习 0</small>
+          <small id="startSub">新词 5 · 复习 0</small>
         </button>
-        <button class="btn soft" id="btnMission">英文小屋任务 · 3 🧱</button>
+        <button class="btn soft" id="btnMission">英文小屋任务 · 3 🪙</button>
         <div class="home-actions three">
           <button class="btn soft" id="btnShop"><span>🛋️</span>家具店</button>
           <button class="btn soft" id="btnDecorate"><span>🪄</span>布置</button>
@@ -140,15 +141,24 @@
         </section>
         <div id="petCare" class="hidden">
           <div class="pet-scene" id="petScene">
-            <div class="pet-portrait" id="petPortrait"></div>
+            <div class="pet-stage">
+              <div class="pet-portrait" id="petPortrait"></div>
+            </div>
+            <p id="petActivity"></p>
             <p id="petMood" role="status"></p>
           </div>
           <section class="card pet-details">
             <label for="petName">小伙伴的名字</label>
             <input class="text-input" id="petName" type="text" maxlength="12" autocomplete="off">
-            <p>亲密度 <b id="petBond">0</b></p>
+            <p>亲密度 <b id="petBond">0 / 15</b></p>
+            <p class="muted">每天可通过两种不同的照顾各加 1 点，两次加分至少隔 90 秒。</p>
+            <p id="petBondPace"></p>
             <div id="petCareChoices" class="care-choices"></div>
             <button class="btn soft" id="btnPetScarf" aria-pressed="false">戴围巾</button>
+          </section>
+          <section class="card">
+            <h3>亲密度解锁的互动</h3>
+            <div id="petTricks" class="world-controls pet-tricks"></div>
           </section>
           <section class="card">
             <h3>英文照顾任务</h3>
@@ -199,7 +209,7 @@
           <label class="book-picker hidden" id="mapBookRow" for="mapBook">查看册次
             <select class="text-input" id="mapBook"></select>
           </label>
-          <p>答对完整章节的每个词，就能领纪念章和砖块。</p>
+          <p>答对完整章节的每个词，就能领纪念章和金币。</p>
           <span id="mapBadgeCount"></span>
         </div>
         <ol id="chapterMap" class="chapter-map"></ol>
@@ -214,7 +224,7 @@
       <div class="learn-top">
         <button class="icon-btn" id="btnQuitLearn" aria-label="退出学习">✕</button>
         <div class="learn-bar"><i id="learnBar"></i></div>
-        <div class="brick-chip small">🧱<span id="sessionBricks">0</span></div>
+        <div class="brick-chip small">🪙<span id="sessionBricks">0</span></div>
       </div>
       <div class="learn-body" id="learnBody"></div>
       <div class="feedback-bar hidden" id="feedbackBar"></div>
@@ -227,7 +237,7 @@
           <h2 id="summaryTitle">今天的小屋又亮了一点</h2>
           <div class="summary-stats">
             <div><b id="sumCorrect">0</b><span>答对</span></div>
-            <div><b id="sumBricks">0</b><span>砖块</span></div>
+            <div><b id="sumBricks">0</b><span>金币</span></div>
             <div><b id="sumNew">0</b><span>新词</span></div>
           </div>
           <p id="summaryMsg">去把小屋布置得更舒服吧。</p>
@@ -241,7 +251,7 @@
       <div class="screen-head">
         <button class="icon-btn" data-back aria-label="返回">←</button>
         <h2>家具店</h2>
-        <div class="brick-chip small">🧱<span id="shopBricks">20</span></div>
+        <div class="brick-chip small">🪙<span id="shopBricks">20</span></div>
       </div>
       <div class="filter-row" id="shopFilters">
         <button class="chip active" data-zone="all">全部</button>
@@ -280,11 +290,11 @@
       <div class="settings-body">
         <section class="card">
           <h3>每天的学习量</h3>
-          <p class="muted">最多 3 轮，每轮最多 5 个新词。复习只计轮次，错题复习另算。</p>
+          <p class="muted">每天最多 5 轮，每轮最多 5 个新词。复习只计轮次，错题复习另算。</p>
           <div class="slider-row">
             <label for="dailyNewLimit">每日新词上限</label>
-            <input type="range" id="dailyNewLimit" min="4" max="15" step="1" value="8">
-            <output id="dailyNewLimitVal" for="dailyNewLimit">8</output>
+            <input type="range" id="dailyNewLimit" min="4" max="25" step="1" value="25">
+            <output id="dailyNewLimitVal" for="dailyNewLimit">25</output>
           </div>
         </section>
 
@@ -361,8 +371,8 @@
   <div class="modal">
     <div class="onboard-emoji">🏡</div>
     <h2>欢迎来到单词小屋</h2>
-    <p>每答对一个单词，就赚到 <b>一块砖</b>。<br>用砖块买家具，把小屋变成你喜欢的样子。</p>
-    <p class="muted">每天最多 3 轮，新词数量可以在设置里调整。</p>
+    <p>每答对一个单词，就赚到 <b>一枚金币</b>。<br>用金币买家具，把小屋变成你喜欢的样子。</p>
+    <p class="muted">每天最多 5 轮，新词数量可以在设置里调整。</p>
     <input class="text-input" id="houseNameInput" maxlength="12" placeholder="给小屋起个名字（MY ROOM）" autocomplete="off" spellcheck="false">
     <p class="muted">先选一面墙纸吧：</p>
     <div class="theme-row" id="onboardThemes"></div>
@@ -374,8 +384,8 @@
   <div class="modal">
     <div class="onboard-emoji" id="expandEmoji">🛋️</div>
     <h2 id="expandTitle">扩建「客厅」</h2>
-    <p id="expandDesc">花 80 块砖，多一间房，可以摆下更多家具。</p>
-    <button class="btn primary big" id="btnExpand">花 80 🧱 扩建</button>
+    <p id="expandDesc">花 80 枚金币，多一间房，可以摆下更多家具。</p>
+    <button class="btn primary big" id="btnExpand">花 80 🪙 扩建</button>
     <button class="btn soft" id="btnExpandCancel">再想想</button>
   </div>
 </div>
