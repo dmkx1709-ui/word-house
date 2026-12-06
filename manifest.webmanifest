@@ -1,12 +1,11 @@
 {
   "name": "单词小屋",
   "short_name": "单词小屋",
-  "description": "答对单词赚砖块，装饰自己的小屋",
+  "description": "学英语、装饰小屋、照顾宠物和花园",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#FFF8EC",
   "theme_color": "#FFF8EC",
   "icons": [
