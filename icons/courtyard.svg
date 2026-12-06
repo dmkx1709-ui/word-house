@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="cat" viewBox="0 0 120 100">
+    <g stroke="#68483b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M76 79 Q102 88 103 65 Q103 57 96 57" fill="none" stroke="#b97055" stroke-width="8"/>
+      <path d="M30 88 Q27 63 48 57 H68 Q84 63 80 88Z" fill="#dd935d"/>
+      <path d="M30 48 L27 17 Q28 12 33 15 L51 29 Q62 26 71 29 L89 15 Q95 13 94 19 L91 48 Q92 72 61 72 Q31 72 30 48Z" fill="#efa96e"/>
+      <path d="M35 24 L38 39 L47 33 M86 24 L83 39 L76 33" fill="#f5b4a2" stroke="#bd775e" stroke-width="2"/>
+      <path d="M55 31 L58 40 M65 31 L64 39" stroke="#bd775e"/>
+      <path d="M41 51 H44 M77 51 H80 M58 57 L62 59 L65 57 M62 59 V63" fill="none"/>
+      <path d="M29 57 L19 55 M30 62 L21 65 M91 57 L101 55 M90 62 L99 65" stroke-width="2"/>
+    </g>
+  </symbol>
+  <symbol id="dog" viewBox="0 0 120 100">
+    <g stroke="#66483c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M78 82 Q100 85 103 67" fill="none" stroke="#986344" stroke-width="8"/>
+      <path d="M34 88 Q30 65 51 57 H70 Q89 68 85 88Z" fill="#dba971"/>
+      <path d="M39 31 Q28 25 20 36 Q10 52 22 65 Q28 71 36 58 M82 31 Q94 24 101 36 Q111 53 99 65 Q93 71 86 58" fill="#a46d4c"/>
+      <path d="M31 48 Q33 22 60 22 Q88 22 90 48 Q90 73 60 73 Q30 73 31 48Z" fill="#e9be86"/>
+      <ellipse cx="60" cy="59" rx="17" ry="11" fill="#f9e4c5" stroke="none"/>
+      <path d="M45 47 H48 M73 47 H76 M55 55 Q60 52 65 55 Q64 60 60 60 Q56 60 55 55Z" fill="#66483c"/>
+      <path d="M60 60 V64 M56 65 Q60 69 64 65" fill="none"/>
+    </g>
+  </symbol>
+  <symbol id="rabbit" viewBox="0 0 120 100">
+    <g stroke="#77617d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="85" cy="80" r="10" fill="#fff0fa"/>
+      <path d="M34 88 Q30 68 50 61 H67 Q86 66 83 88Z" fill="#dbc6de"/>
+      <path d="M45 45 Q30 13 42 6 Q53 1 58 40 M63 41 Q70 1 82 8 Q92 14 76 46" fill="#f2e4ee"/>
+      <path d="M44 17 L52 39 M80 18 L71 39" stroke="#d79ab5" stroke-width="5"/>
+      <path d="M31 57 Q33 36 61 36 Q88 36 90 57 Q89 76 60 76 Q33 76 31 57Z" fill="#f2e4ee"/>
+      <path d="M43 54 H46 M75 54 H78 M57 60 L61 63 L65 60 M61 63 V67" fill="none"/>
+      <path d="M39 62 H46 M75 62 H82" stroke="#d79ab5" stroke-width="4"/>
+    </g>
+  </symbol>
+  <symbol id="seedling" viewBox="0 0 100 100">
+    <path d="M51 81 Q56 59 48 44" fill="none" stroke="#4f7c51" stroke-width="5" stroke-linecap="round"/>
+    <path d="M50 62 Q20 59 18 34 Q45 32 50 62 M52 56 Q54 29 82 27 Q84 50 52 56" fill="#89af6f" stroke="#4f7c51" stroke-width="3" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="flower" viewBox="0 0 100 100">
+    <path d="M50 82 V40 M50 74 Q37 61 29 64 Q28 76 50 77 M50 68 Q62 57 70 61 Q65 72 50 74" fill="#8fb775" stroke="#537953" stroke-width="4" stroke-linejoin="round"/>
+    <g fill="#fff7e8" stroke="#d5b396" stroke-width="2">
+      <ellipse cx="50" cy="21" rx="9" ry="13"/><ellipse cx="50" cy="48" rx="9" ry="13"/>
+      <ellipse cx="37" cy="34" rx="13" ry="9"/><ellipse cx="63" cy="34" rx="13" ry="9"/>
+    </g>
+    <circle cx="50" cy="34" r="9" fill="#facd69" stroke="#bd8246" stroke-width="2"/>
+  </symbol>
+  <symbol id="strawberry" viewBox="0 0 100 100">
+    <path d="M50 81 Q36 78 25 57 Q17 34 34 27 Q48 21 53 30 Q66 20 76 27 Q90 36 75 59 Q62 79 50 81Z" fill="#ec8a88" stroke="#a75659" stroke-width="3"/>
+    <path d="M53 34 L39 20 L53 23 L61 13 L63 24 L75 25 L62 35Z" fill="#83aa65" stroke="#517749" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M34 44 l2 4 M50 43 l2 4 M67 43 l-2 4 M45 58 l2 4 M61 56 l-2 4 M53 68 l-1 3" stroke="#fff1ca" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="carrot" viewBox="0 0 100 100">
+    <path d="M57 38 Q47 22 55 13 Q64 17 65 30 Q69 16 81 18 Q84 29 69 39 Q87 29 92 36 Q89 45 68 47" fill="#87b56c" stroke="#537953" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M72 42 Q73 55 45 69 Q19 82 15 78 Q15 72 31 50 Q51 23 66 34Z" fill="#efaa65" stroke="#b9784a" stroke-width="3"/>
+    <path d="M49 37 L56 44 M39 51 L45 56 M55 60 L60 64" stroke="#b9784a" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+</svg>
