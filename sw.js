@@ -1,4 +1,4 @@
-const CACHE = 'wordhouse-v18';
+const CACHE = 'wordhouse-v19';
 const FILES = [
   './',
   './index.html',
@@ -18,7 +18,11 @@ const FILES = [
 self.addEventListener('install', function (e) {
   e.waitUntil(
     caches.open(CACHE)
-      .then(function (c) { return c.addAll(FILES); })
+      .then(function (c) {
+        return c.addAll(FILES.map(function (file) {
+          return new Request(file, { cache: 'reload' });
+        }));
+      })
       .then(function () { return self.skipWaiting(); })
   );
 });
