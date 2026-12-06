@@ -562,7 +562,7 @@ body.in-session #main { height: 100%; }
 .pet-scene {
   display: grid;
   justify-items: center;
-  padding: 22px 12px 12px;
+  padding: 12px;
   border: 1px solid #e5d0a8;
   border-radius: 22px;
   background:
@@ -570,8 +570,36 @@ body.in-session #main { height: 100%; }
     linear-gradient(#fff3db 0 67%, #edc99e 67%);
 }
 .pet-scene p { min-height: 1.4em; margin: 4px 0; font-weight: 700; }
-.pet-portrait { position: relative; width: 148px; height: 124px; }
-.pet-portrait .pet-art { display: block; width: 100%; height: 100%; }
+#petMood:empty { display: none; }
+.pet-stage { position: relative; width: 100%; height: 132px; }
+.pet-portrait {
+  position: absolute;
+  bottom: 0;
+  left: clamp(64px, var(--pet-x, 50%), calc(100% - 64px));
+  width: 128px;
+  height: 107px;
+  transform: translateX(-50%);
+  transition: left 1.5s ease-in-out;
+}
+.room-pet {
+  position: absolute;
+  z-index: 11;
+  top: var(--pet-y, 88%);
+  left: var(--pet-x, 50%);
+  display: grid;
+  width: clamp(46px, 12%, 84px);
+  aspect-ratio: 6 / 5;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  transform: translate(-50%, -100%);
+  transition: top 1.5s ease-in-out, left 1.5s ease-in-out;
+  cursor: pointer;
+}
+.room.placing .room-pet { pointer-events: none; }
+.room-pet:focus-visible { outline: 2px solid var(--green-d); border-radius: 12px; }
+.pet-avatar { position: relative; display: block; width: 100%; height: 100%; }
+.pet-avatar .pet-art { display: block; width: 100%; height: 100%; }
 .pet-scarf {
   display: none;
   position: absolute;
@@ -585,11 +613,34 @@ body.in-session #main { height: 100%; }
   transform: rotate(-5deg);
 }
 .has-scarf .pet-scarf { display: block; }
-.pet-bounce { animation: petBounce .42s ease; }
+.pet-bounce[data-activity="care"] .pet-avatar { animation: petBounce .42s ease; }
+[data-activity="walk"] .pet-avatar { animation: petStep .22s ease-in-out alternate 7; }
+[data-activity="greet"] .pet-avatar { animation: petBounce .48s ease 2; }
+[data-activity="play"] .pet-avatar { animation: petBounce .6s ease 3; }
+[data-activity="rest"] .pet-avatar {
+  transform-origin: center bottom;
+  transform: scaleY(.84);
+}
+[data-activity="rest"] .pet-avatar::after {
+  content: "zZ";
+  position: absolute;
+  top: 0;
+  right: 2%;
+  color: #6b587b;
+  font-size: clamp(.7rem, 2.2vw, 1.1rem);
+  font-weight: 800;
+}
 @keyframes petBounce { 40% { transform: translateY(-9px) rotate(-4deg); } }
-@media (prefers-reduced-motion: reduce) { .pet-bounce { animation: none; } }
+@keyframes petStep { to { transform: translateY(-4%); } }
+@media (prefers-reduced-motion: reduce) {
+  .room-pet, .pet-portrait { transition: none; }
+  [data-activity] .pet-avatar { animation: none !important; }
+}
 .pet-details .text-input { display: block; margin-top: 6px; }
 .care-choices, .world-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.pet-tricks .btn { display: grid; gap: 3px; }
+.pet-tricks .btn:disabled { opacity: .65; cursor: default; }
+.pet-tricks small { font-size: .76rem; font-weight: 500; }
 .world-body .btn { min-height: 44px; }
 .world-body .world-english { font-size: 1.18rem; font-weight: 700; }
 .world-english:empty { display: none; }
@@ -993,7 +1044,7 @@ textarea:focus { border-color: #A9C9A3; }
 .modal .theme-row { width: 100%; margin: 4px 0 8px; }
 .modal .btn { width: 100%; }
 
-/* ---------- 吐司 / 彩纸 / 飘砖 ---------- */
+/* ---------- 吐司 / 彩纸 / 金币动画 ---------- */
 .toast {
   position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
