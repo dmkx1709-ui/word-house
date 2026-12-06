@@ -19,7 +19,7 @@
   <header class="topbar">
     <div class="brand"><span class="brand-house">🏡</span><span>单词小屋</span></div>
     <div class="top-actions">
-      <button class="brick-chip" id="brickChip" aria-label="金币数量">🪙<span id="brickCount">20</span></button>
+      <button class="brick-chip" id="brickChip" aria-label="金币数量"><span class="coin-icon" aria-hidden="true"></span><span id="brickCount">20</span></button>
       <button class="icon-btn" id="btnSettings" aria-label="设置">⚙️</button>
     </div>
   </header>
@@ -117,7 +117,7 @@
           <span class="btn-main" id="startLabel">开始单词练习</span>
           <small id="startSub">新词 5 · 复习 0</small>
         </button>
-        <button class="btn soft" id="btnMission">英文小屋任务 · 3 🪙</button>
+        <button class="btn soft" id="btnMission">英文小屋任务 · 3 枚金币</button>
         <div class="home-actions three">
           <button class="btn soft" id="btnShop"><span>🛋️</span>家具店</button>
           <button class="btn soft" id="btnDecorate"><span>🪄</span>布置</button>
@@ -224,7 +224,7 @@
       <div class="learn-top">
         <button class="icon-btn" id="btnQuitLearn" aria-label="退出学习">✕</button>
         <div class="learn-bar"><i id="learnBar"></i></div>
-        <div class="brick-chip small">🪙<span id="sessionBricks">0</span></div>
+        <div class="brick-chip small"><span class="coin-icon" aria-hidden="true"></span><span id="sessionBricks">0</span></div>
       </div>
       <div class="learn-body" id="learnBody"></div>
       <div class="feedback-bar hidden" id="feedbackBar"></div>
@@ -251,7 +251,7 @@
       <div class="screen-head">
         <button class="icon-btn" data-back aria-label="返回">←</button>
         <h2>家具店</h2>
-        <div class="brick-chip small">🪙<span id="shopBricks">20</span></div>
+        <div class="brick-chip small"><span class="coin-icon" aria-hidden="true"></span><span id="shopBricks">20</span></div>
       </div>
       <div class="filter-row" id="shopFilters">
         <button class="chip active" data-zone="all">全部</button>
@@ -340,6 +340,12 @@
           <button class="btn soft" id="btnImport">添加到单词本</button>
         </section>
 
+        <section class="card hidden" id="petBondSettings">
+          <h3>宠物亲密度</h3>
+          <p class="muted" id="petBondSettingValue"></p>
+          <button class="btn soft" id="btnResetPetBond">亲密度清零</button>
+        </section>
+
         <section class="card">
           <h3>数据</h3>
           <p class="muted">进度保存在这台设备的浏览器里。换设备前可以先导出备份。</p>
@@ -385,7 +391,7 @@
     <div class="onboard-emoji" id="expandEmoji">🛋️</div>
     <h2 id="expandTitle">扩建「客厅」</h2>
     <p id="expandDesc">花 80 枚金币，多一间房，可以摆下更多家具。</p>
-    <button class="btn primary big" id="btnExpand">花 80 🪙 扩建</button>
+    <button class="btn primary big" id="btnExpand">花 80 枚金币扩建</button>
     <button class="btn soft" id="btnExpandCancel">再想想</button>
   </div>
 </div>
