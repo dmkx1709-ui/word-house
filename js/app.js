@@ -3,7 +3,9 @@
   'use strict';
 
   var D = window.WORD_HOUSE_DATA;
-  var WORDS = D.words;
+  var WORLD = window.WORD_HOUSE_WORLD;
+  var BOOKS = WORLD.availableBooks(D.words);
+  var WORDS = BOOKS.reduce(function (words, book) { return words.concat(book.words); }, []);
   var FURNITURE = D.furniture;
   var THEMES = D.themes;
   var KEY = 'wordhouse.save.v1';
@@ -22,15 +24,26 @@
     { id: 'study', name: '书房', emoji: '📚', cost: 150, theme: 'pink' },
     { id: 'attic', name: '阁楼', emoji: '🪟', cost: 240, theme: 'cream' }
   ];
-  var DAILY_ENERGY = 15;
   var MAX_ROUNDS = 3;
   var NEW_PER_ROUND = 5;
   var REVIEWS_PER_ROUND = 8;
   var MISTAKE_PER_SESSION = 5;
   var MISTAKE_BRICKS_PER_DAY = 5;
+  var MISSION_REWARD = 3;
+  var PET_REWARD = 2;
+  var CHAPTER_REWARD = 12;
+  var ROOM_MISSIONS = [
+    { target: 'window', prompt: 'Touch the window.', hint: '点一下窗户。' },
+    { target: 'door', prompt: 'Find the door.', hint: '找到门，点一下。' },
+    { target: 'wallClock', prompt: 'Touch the clock.', hint: '点一下墙上的钟。' },
+    { target: 'lightSwitch', prompt: 'Find the light switch.', hint: '找到墙上的电灯开关。' }
+  ];
 
   var state = null;
   var session = null;
+  var roomMission = null;
+  var selectedSeed = 'flower';
+  var mapBookId = WORLD.firstBook;
   var wordMap = {};
   var furnMap = {};
   var selectedPlaced = null;
@@ -82,7 +95,7 @@
 
   function defaultState() {
     return {
-      v: 1,
+      v: 3,
       bricks: 20,
       owned: ['f_rug', 'f_cushion', 'f_plant'],
       placed: [
@@ -96,10 +109,15 @@
       sky: 'day',
       lights: true,
       houseName: 'MY ROOM',
-      settings: { newPerDay: 8, startLesson: 1 },
+      settings: { newPerDay: 8, book: defaultBook().id, startLesson: 1, hasDailyNewLimit: true },
       progress: {},
       customWords: [],
-      stats: { days: [], sessions: 0, correct: 0, bricksEarned: 0, extraDate: '', extraCount: 0, dayKey: '', roundsToday: 0, mistakeSessions: 0, mistakeBricks: 0 },
+      world: WORLD.normalizeWorld(),
+      stats: {
+        days: [], sessions: 0, correct: 0, bricksEarned: 0, extraDate: '', extraCount: 0,
+        dayKey: '', roundsToday: 0, mistakeSessions: 0, mistakeBricks: 0, reviewedWordsToday: [],
+        roomMissionDay: '', roomMissionsDone: 0
+      },
       onboarded: false
     };
   }
@@ -109,16 +127,24 @@
     if (!raw || typeof raw !== 'object') return d;
     var s = {};
     for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) s[k] = raw[k] !== undefined ? raw[k] : d[k];
+    s.v = d.v;
     s.settings = Object.assign({}, d.settings, raw.settings || {});
     s.stats = Object.assign({}, d.stats, raw.stats || {});
+    s.world = WORLD.normalizeWorld(raw.world);
     if (!Array.isArray(s.owned)) s.owned = d.owned.slice();
     if (!Array.isArray(s.placed)) s.placed = d.placed.slice();
     if (!Array.isArray(s.customWords)) s.customWords = [];
     if (!Array.isArray(s.stats.days)) s.stats.days = [];
     if (!s.progress || typeof s.progress !== 'object') s.progress = {};
     s.bricks = Math.max(0, Number(s.bricks) || 0);
-    s.settings.newPerDay = clamp(Number(s.settings.newPerDay) || 8, 4, 15);
-    s.settings.startLesson = clamp(Number(s.settings.startLesson) || 1, 1, 35);
+    // 旧版固定放行 15 个新词，存档里的 newPerDay 字段并未生效。
+    s.settings.newPerDay = raw.settings && raw.settings.hasDailyNewLimit
+      ? clamp(Math.round(Number(s.settings.newPerDay)) || 8, 4, 15)
+      : (raw.onboarded ? 15 : 8);
+    s.settings.hasDailyNewLimit = true;
+    var book = WORLD.findById(BOOKS, s.settings.book) || defaultBook();
+    s.settings.book = book.id;
+    s.settings.startLesson = clamp(Math.round(Number(s.settings.startLesson)) || 1, 1, book.lastLesson || 1);
     if (['cream', 'mint', 'pink'].indexOf(s.theme) < 0) s.theme = 'cream';
     if (['day', 'sunset', 'night'].indexOf(s.sky) < 0) s.sky = 'day';
     s.lights = !!s.lights;
@@ -142,6 +168,8 @@
     s.stats.roundsToday = Number(s.stats.roundsToday) || 0;
     s.stats.mistakeSessions = Number(s.stats.mistakeSessions) || 0;
     s.stats.mistakeBricks = Number(s.stats.mistakeBricks) || 0;
+    if (!Array.isArray(s.stats.reviewedWordsToday)) s.stats.reviewedWordsToday = [];
+    s.stats.roomMissionsDone = Math.max(0, Math.floor(Number(s.stats.roomMissionsDone)) || 0);
     Object.keys(s.progress).forEach(function (id) {
       var p = s.progress[id];
       if (!p || typeof p !== 'object') return;
@@ -172,6 +200,7 @@
       state.stats.roundsToday = 0;
       state.stats.mistakeSessions = 0;
       state.stats.mistakeBricks = 0;
+      state.stats.reviewedWordsToday = [];
       save();
     }
   }
@@ -187,12 +216,36 @@
     var n = 0;
     for (var i = 0; i < words.length; i++) {
       var p = state.progress[words[i].id];
-      if (p && p.firstSeen === k && (p.box || 0) < 5) n++;
+      if (p && p.firstSeen === k && p.seen > 0) n++;
     }
     return n;
   }
 
   function allWords() { return WORDS.concat(state.customWords || []); }
+
+  function defaultBook() {
+    return BOOKS[0] || { id: WORLD.firstBook, name: '第一册', words: [], lastLesson: 0 };
+  }
+
+  function matchesCourse(word) {
+    return word.custom || (WORLD.bookId(word) === state.settings.book && word.lesson >= state.settings.startLesson);
+  }
+
+  function isFreshWord(word) {
+    return !state.progress[word.id] && matchesCourse(word);
+  }
+
+  function bookOptions(bookId) {
+    return BOOKS.map(function (book) {
+      return '<option value="' + book.id + '"' + (book.id === bookId ? ' selected' : '') + '>' + book.name + '</option>';
+    }).join('');
+  }
+
+  function lessonLabel(word) {
+    if (!word.lesson) return '';
+    var book = WORLD.findById(BOOKS, WORLD.bookId(word));
+    return (BOOKS.length > 1 && book ? book.name + ' · ' : '') + '第 ' + word.lesson + ' 课';
+  }
 
   function mistakeSessionsToday() {
     ensureDay();
@@ -303,6 +356,7 @@
 
   /* ---------------- 屏幕与提示 ---------------- */
   function showScreen(name) {
+    if (name !== 'home' && roomMission) closeRoomMission();
     $$('.screen').forEach(function (s) {
       s.classList.toggle('active', s.id === 'screen-' + name);
     });
@@ -488,12 +542,8 @@
       if (p && p.box < 5 && (p.relearnStep || 0) === 0 && p.due <= now) due++;
     });
     var introduced = introducedTodayCount();
-    var energyLeft = Math.max(0, DAILY_ENERGY - introduced);
-    var remainingNew = words.filter(function (w) {
-      if (state.progress[w.id]) return false;
-      if (w.lesson && w.lesson < state.settings.startLesson) return false;
-      return true;
-    }).length;
+    var energyLeft = Math.max(0, state.settings.newPerDay - introduced);
+    var remainingNew = words.filter(isFreshWord).length;
     var fresh = Math.min(NEW_PER_ROUND, energyLeft, remainingNew);
     var dueShown = Math.min(due, REVIEWS_PER_ROUND);
     var roundsUsed = roundsToday();
@@ -532,7 +582,9 @@
 
     var prev = sessionPreview();
     byId('energyLeft').textContent = prev.energyLeft;
+    byId('energyLimit').textContent = state.settings.newPerDay;
     byId('roundsUsed').textContent = prev.roundsUsed;
+    renderMissionButton();
 
     var roomCount = state.placed.filter(function (p) {
       return (p.room || 'main') === state.currentRoom;
@@ -568,7 +620,7 @@
     } else {
       startBtn.disabled = false;
       if (prev.due + prev.fresh > 0) {
-        label.textContent = '开始今天的小任务';
+        label.textContent = '开始单词练习';
         sub.textContent = prev.fresh > 0
           ? ('新词 ' + prev.fresh + ' · 复习 ' + prev.dueShown)
           : ('复习 ' + prev.dueShown + ' 个词');
@@ -586,6 +638,273 @@
     } else {
       mBtn.classList.add('hidden');
     }
+  }
+
+  /* ---------------- 英文小屋任务 ---------------- */
+  function renderMissionButton() {
+    var btn = byId('btnMission');
+    var done = state.stats.roomMissionDay === todayKey();
+    btn.classList.toggle('hidden', !!roomMission);
+    btn.disabled = done;
+    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 🧱';
+  }
+
+  function beginRoomMission() {
+    if (roomMission || state.stats.roomMissionDay === todayKey()) return;
+    pendingPlace = null;
+    byId('room').classList.remove('placing');
+    clearSelection();
+    roomMission = ROOM_MISSIONS[state.stats.roomMissionsDone % ROOM_MISSIONS.length];
+    byId('missionPrompt').textContent = roomMission.prompt;
+    byId('missionStatus').textContent = '读读英文，再点屋里的物品。';
+    byId('roomMission').classList.remove('hidden');
+    renderMissionButton();
+    byId('btnMissionSpeak').focus();
+  }
+
+  function closeRoomMission() {
+    roomMission = null;
+    byId('roomMission').classList.add('hidden');
+    renderMissionButton();
+  }
+
+  function answerRoomMission(e) {
+    if (!roomMission) return;
+    var target = e.target.closest('#window, #door, #wallClock, #lightSwitch, #stringLights');
+    if (!target) return;
+    e.stopPropagation();
+    if (target.id !== roomMission.target) {
+      sfxWrong();
+      byId('missionStatus').textContent = '再找找。你可以听一遍，或点提示。';
+      return;
+    }
+    var day = todayKey();
+    if (state.stats.roomMissionDay !== day) {
+      state.stats.roomMissionDay = day;
+      state.stats.roomMissionsDone++;
+      state.stats.bricksEarned = (state.stats.bricksEarned || 0) + MISSION_REWARD;
+      state.bricks += MISSION_REWARD;
+      save();
+      updateBricks();
+      flyBrick(target);
+      sfxCorrect();
+      toast('找到啦！获得 ' + MISSION_REWARD + ' 块砖');
+    }
+    closeRoomMission();
+  }
+
+  /* ---------------- 宠物、花园和学习地图 ---------------- */
+  function courtyardArt(id, className) {
+    return '<svg aria-hidden="true" class="' + className + '"><use href="icons/courtyard.svg#' + id + '"></use></svg>';
+  }
+
+  function currentPetTask(pet) {
+    return WORLD.care[pet.challenges % WORLD.care.length];
+  }
+
+  function renderPetChallenge() {
+    var pet = state.world.pet;
+    var done = pet.challengeDay === todayKey();
+    byId('petPrompt').textContent = done ? '' : currentPetTask(pet).prompt;
+    byId('petChallengeStatus').textContent = done ? '今天的英文任务完成了！' : '选一个照顾动作，完成可得 ' + PET_REWARD + ' 块砖。';
+    byId('petHintControls').classList.toggle('hidden', done);
+  }
+
+  function renderPet() {
+    var pet = state.world.pet;
+    byId('petAdoption').classList.toggle('hidden', !!pet);
+    byId('petCare').classList.toggle('hidden', !pet);
+    if (!pet) {
+      byId('petChoices').innerHTML = WORLD.pets.map(function (kind) {
+        return '<button class="pet-choice" data-adopt="' + kind.id + '">' +
+          courtyardArt(kind.id, 'pet-art') + '<strong>领养' + kind.name + '</strong>' +
+          '<span lang="en">' + kind.en + '</span></button>';
+      }).join('');
+      return;
+    }
+
+    var kind = WORLD.findById(WORLD.pets, pet.kind);
+    byId('petPortrait').innerHTML = courtyardArt(pet.kind, 'pet-art') + '<span class="pet-scarf" aria-hidden="true"></span>';
+    byId('petName').value = pet.name;
+    byId('petName').placeholder = kind.name;
+    byId('petMood').textContent = (pet.name || kind.name) + '在等你一起玩。';
+    byId('petBond').textContent = pet.bond;
+    byId('petCareChoices').innerHTML = WORLD.care.map(function (action) {
+      return '<button class="btn soft" data-care="' + action.id + '">' + action.label + '</button>';
+    }).join('');
+    renderPetScarf();
+    renderPetChallenge();
+  }
+
+  function renderPetScarf() {
+    var scarf = state.world.pet.scarf;
+    byId('petPortrait').classList.toggle('has-scarf', scarf);
+    byId('btnPetScarf').setAttribute('aria-pressed', String(scarf));
+    byId('btnPetScarf').textContent = scarf ? '取下围巾' : '戴围巾';
+  }
+
+  function careForPet(action, button) {
+    var pet = state.world.pet;
+    if (!pet || !action) return;
+    pet.bond++;
+    var day = todayKey();
+    var taskPending = pet.challengeDay !== day;
+    var rewarded = taskPending && action.id === currentPetTask(pet).id;
+    if (rewarded) {
+      pet.challengeDay = day;
+      pet.challenges++;
+      state.bricks += PET_REWARD;
+      state.stats.bricksEarned = (state.stats.bricksEarned || 0) + PET_REWARD;
+    }
+    save();
+    byId('petBond').textContent = pet.bond;
+    byId('petMood').textContent = action.response;
+    var portrait = byId('petPortrait');
+    portrait.classList.remove('pet-bounce');
+    void portrait.offsetWidth;
+    portrait.classList.add('pet-bounce');
+    if (rewarded) {
+      renderPetChallenge();
+      updateBricks();
+      flyBrick(button);
+      sfxCorrect();
+      toast('完成英文照顾任务，获得 ' + PET_REWARD + ' 块砖');
+    } else {
+      if (taskPending) byId('petChallengeStatus').textContent = '它很开心。再读读指令，看看英文任务需要哪一个动作。';
+      sfxPop();
+    }
+  }
+
+  function practicedWordCount() {
+    return allWords().filter(function (word) {
+      var progress = state.progress[word.id];
+      return progress && progress.correct > 0;
+    }).length;
+  }
+
+  function seedAvailable(plant) {
+    if (plant.requirement === 'mission') return state.stats.roomMissionsDone >= 1;
+    if (plant.requirement === 'words') return practicedWordCount() >= 10;
+    return true;
+  }
+
+  function gardenCountdown(plot, now) {
+    var seconds = Math.max(0, Math.ceil((plot.readyAt - now) / 1000));
+    return seconds >= 60 ? Math.floor(seconds / 60) + ' 分 ' + seconds % 60 + ' 秒' : seconds + ' 秒';
+  }
+
+  function renderGardenPlots(now) {
+    byId('gardenPlots').innerHTML = state.world.plots.map(function (plot, index) {
+      var stage = WORLD.plotStage(plot, now);
+      var plant = WORLD.findById(WORLD.plants, plot ? plot.kind : selectedSeed);
+      var art = stage === 'ready' ? courtyardArt(plant.id, 'plant-art') :
+        plot ? courtyardArt('seedling', 'plant-art') : '';
+      var note = { empty: '空地', seed: '种好了，浇些水吧', growing: '正在长大', ready: '可以收获了' }[stage];
+      var action = { empty: '种' + plant.name, seed: '浇水', growing: '生长中', ready: '收获' + plant.name }[stage];
+      return '<article class="garden-plot" data-stage="' + stage + '">' +
+        '<div class="plot-bed">' + art + '</div>' +
+        '<h4>' + (plot ? plant.name : '地块 ' + (index + 1)) + '</h4><span class="plot-note">' + note + '</span>' +
+        (stage === 'growing' ? '<span class="plot-time">' + gardenCountdown(plot, now) + '</span>' :
+          '<button class="btn soft" data-plot="' + index + '" aria-label="' + action + '，地块 ' + (index + 1) + '">' + action + '</button>') +
+        '</article>';
+    }).join('');
+  }
+
+  function updateGardenGrowth() {
+    if (!byId('screen-garden').classList.contains('active')) return;
+    var now = Date.now();
+    var plots = $$('.garden-plot', byId('gardenPlots'));
+    if (plots.some(function (element, index) {
+      return element.dataset.stage !== WORLD.plotStage(state.world.plots[index], now);
+    })) {
+      renderGardenPlots(now);
+      return;
+    }
+    plots.forEach(function (element, index) {
+      var clock = $('.plot-time', element);
+      if (clock) clock.textContent = gardenCountdown(state.world.plots[index], now);
+    });
+  }
+
+  function renderGarden() {
+    if (!seedAvailable(WORLD.findById(WORLD.plants, selectedSeed))) selectedSeed = 'flower';
+    byId('gardenSeeds').innerHTML = WORLD.plants.map(function (plant) {
+      var available = seedAvailable(plant);
+      return '<button class="seed-choice" data-seed="' + plant.id + '" aria-pressed="' + (selectedSeed === plant.id) + '"' +
+        (available ? '' : ' disabled') + '>' + courtyardArt(plant.id, 'seed-art') +
+        '<strong>' + plant.name + '</strong><span lang="en">' + plant.en + '</span>' +
+        (available ? '' : '<small>' + plant.unlockText + '</small>') + '</button>';
+    }).join('');
+    renderGardenPlots(Date.now());
+    byId('gardenHarvests').textContent = WORLD.plants.map(function (plant) {
+      return plant.name + ' ' + state.world.harvests[plant.id];
+    }).join(' · ');
+    byId('gardenGrounds').classList.toggle('flower-fence', state.world.flowerFence);
+    byId('btnGardenFence').setAttribute('aria-pressed', String(state.world.flowerFence));
+    byId('btnGardenFence').textContent = state.world.flowerFence ? '换回木围栏' : '布置花边围栏';
+  }
+
+  function workGardenPlot(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= state.world.plots.length) return;
+    var plot = state.world.plots[index];
+    var now = Date.now();
+    var stage = WORLD.plotStage(plot, now);
+    var plant = WORLD.findById(WORLD.plants, plot ? plot.kind : selectedSeed);
+    if (stage === 'empty' && seedAvailable(plant)) {
+      state.world.plots[index] = { kind: plant.id, readyAt: 0 };
+    } else if (stage === 'seed') {
+      plot.readyAt = now + plant.duration;
+    } else if (stage === 'ready') {
+      state.world.harvests[plant.id]++;
+      state.world.plots[index] = null;
+      speak(plant.en);
+      toast('收获了' + plant.name + '！');
+    } else {
+      return;
+    }
+    save();
+    renderGarden();
+    var next = $('[data-plot="' + index + '"]', byId('gardenPlots'));
+    if (next) next.focus();
+    sfxPop();
+  }
+
+  function renderChapterMap() {
+    var book = WORLD.findById(BOOKS, mapBookId) || defaultBook();
+    var badges = state.world.chapterBadges[book.id];
+    var chapters = WORLD.chapterProgress(book, state.progress);
+    byId('mapBookTitle').textContent = '新概念英语 · ' + book.name;
+    byId('mapBookRow').classList.toggle('hidden', BOOKS.length < 2);
+    byId('mapBook').innerHTML = bookOptions(book.id);
+    byId('mapBadgeCount').textContent = '已获得 ' + badges.filter(Boolean).length + ' 枚纪念章';
+    byId('chapterMap').innerHTML = chapters.map(function (chapter) {
+      var title = '<span class="chapter-lessons">第 ' + chapter.from + '–' + chapter.to + ' 课</span>' +
+        '<h3>' + escapeHtml(chapter.name) + '</h3>';
+      var detail = chapter.missingLessons.length
+        ? '<p>待补第 ' + chapter.missingLessons.join('、') + ' 课，补齐后开放纪念章。</p>' : '';
+      var reward = badges[chapter.index] ? '<p class="chapter-badge">纪念章已获得</p>' :
+        chapter.complete ? '<button class="btn soft" data-chapter="' + chapter.index + '">领取纪念章与 ' + CHAPTER_REWARD + ' 块砖</button>' : '';
+      return '<li class="chapter">' + title +
+        '<p>答对 ' + chapter.practiced + ' / ' + chapter.words + ' 个已收录单词</p>' +
+        '<progress aria-label="' + escapeHtml(chapter.name) + '答对的词数" value="' + chapter.practiced + '" max="' + chapter.words + '"></progress>' +
+        detail + reward + '</li>';
+    }).join('');
+  }
+
+  function claimChapterBadge(index) {
+    var book = WORLD.findById(BOOKS, mapBookId);
+    if (!book) return;
+    var badges = state.world.chapterBadges[book.id];
+    var chapter = WORLD.chapterProgress(book, state.progress).find(function (entry) { return entry.index === index; });
+    if (!chapter || !chapter.complete || badges[index]) return;
+    badges[index] = true;
+    state.bricks += CHAPTER_REWARD;
+    state.stats.bricksEarned = (state.stats.bricksEarned || 0) + CHAPTER_REWARD;
+    save();
+    updateBricks();
+    renderChapterMap();
+    sfxCorrect();
+    toast('获得「' + chapter.name + '」纪念章和 ' + CHAPTER_REWARD + ' 块砖');
   }
 
   /* ---------------- 房间里的家具 ---------------- */
@@ -877,15 +1196,10 @@
     due = due.slice(0, REVIEWS_PER_ROUND);
 
     var introduced = introducedTodayCount();
-    var energyLeft = Math.max(0, DAILY_ENERGY - introduced);
+    var energyLeft = Math.max(0, state.settings.newPerDay - introduced);
     var cap = Math.min(NEW_PER_ROUND, energyLeft);
 
-    var freshPool = words.filter(function (w) {
-      if (state.progress[w.id]) return false;
-      if (w.lesson && w.lesson < state.settings.startLesson) return false;
-      return true;
-    });
-    freshPool = shuffle(freshPool).sort(function (a, b) {
+    var freshPool = shuffle(words.filter(isFreshWord)).sort(function (a, b) {
       return (a.level - b.level) || ((a.lesson || 0) - (b.lesson || 0));
     });
     var fresh = freshPool.slice(0, cap);
@@ -904,7 +1218,7 @@
         var p = state.progress[w.id];
         return p && p.box < 5;
       });
-      var pool = weak.length ? weak : words;
+      var pool = weak.length ? weak : words.filter(matchesCourse);
       shuffle(pool).slice(0, 8).forEach(function (w) { items.push(makeItem(w, false)); });
     }
     return { items: items, free: free };
@@ -1017,7 +1331,7 @@
 
     byId('learnBody').innerHTML =
       '<div class="teach-card">' +
-      '<div class="teach-tag">' + (w.lesson ? '第 ' + w.lesson + ' 课 · ' : '') + '新朋友</div>' +
+      '<div class="teach-tag">' + (w.lesson ? lessonLabel(w) + ' · ' : '') + '新朋友</div>' +
       '<div class="teach-emoji">' + escapeHtml(w.emoji || '🧩') + '</div>' +
       '<div class="teach-word">' + escapeHtml(w.en) + '</div>' +
       '<div class="teach-zh">' + escapeHtml(w.zh) + '</div>' +
@@ -1061,7 +1375,7 @@
     session.introduced.add(w.id);
     byId('learnBody').innerHTML =
       '<div class="teach-card">' +
-      '<div class="teach-tag">' + (w.lesson ? '第 ' + w.lesson + ' 课 · ' : '') + '新朋友</div>' +
+      '<div class="teach-tag">' + (w.lesson ? lessonLabel(w) + ' · ' : '') + '新朋友</div>' +
       '<div class="teach-emoji">' + escapeHtml(w.emoji || '🧩') + '</div>' +
       '<div class="teach-word">' + escapeHtml(w.en) + '</div>' +
       '<div class="teach-zh">' + escapeHtml(w.zh) + '</div>' +
@@ -1270,14 +1584,20 @@
   function commitAnswer(item, good, sourceEl) {
     if (!session || session.locked) return;
     session.locked = true;
+    if (!session.free) {
+      ensureDay();
+      if (!item.isNew && !item.retries && state.stats.reviewedWordsToday.indexOf(item.word.id) < 0) {
+        state.stats.reviewedWordsToday.push(item.word.id);
+      }
+      gradeWord(item.word, good);
+    }
     if (good) {
       session.correctCount++;
       awardBrick(sourceEl);
-      if (!session.free) gradeWord(item.word, true);
       sfxCorrect();
       showFeedback(true, item, nextQuestion);
     } else {
-      if (!session.free) gradeWord(item.word, false);
+      save();
       sfxWrong();
       item.retries = (item.retries || 0) + 1;
       if (item.retries <= 1) {
@@ -1417,7 +1737,6 @@
       p.box = Math.max(0, (p.box || 0) - 1);
       p.due = p.relearnDue;
     }
-    save();
   }
 
   function finishSession() {
@@ -1609,7 +1928,7 @@
       var action = st.key === 'mastered'
         ? ''
         : '<button class="word-btn known" data-known="' + w.id + '">已掌握</button>';
-      var lessonText = w.lesson ? '第' + w.lesson + '课' : '';
+      var lessonText = lessonLabel(w);
       return '<div class="word-row">' +
         '<div class="word-emoji">' + escapeHtml(w.emoji || '🧩') + '</div>' +
         '<div class="word-main">' +
@@ -1650,6 +1969,17 @@
 
   /* ---------------- 设置 / 导入导出 ---------------- */
   function renderSettings() {
+    var preview = sessionPreview();
+    byId('dailyNewLimit').value = state.settings.newPerDay;
+    byId('dailyNewLimitVal').textContent = state.settings.newPerDay;
+    byId('reportNew').textContent = introducedTodayCount();
+    byId('reportReview').textContent = state.stats.reviewedWordsToday.length;
+    byId('reportDue').textContent = preview.due + dueMistakeWords().length;
+    byId('reportMistakes').textContent = activeMistakeCount();
+    var book = WORLD.findById(BOOKS, state.settings.book) || defaultBook();
+    byId('learningBookRow').classList.toggle('hidden', BOOKS.length < 2);
+    byId('learningBook').innerHTML = bookOptions(book.id);
+    byId('startLesson').max = book.lastLesson || 1;
     byId('startLesson').value = state.settings.startLesson;
     byId('startLessonVal').textContent = state.settings.startLesson;
     byId('themeRow').innerHTML = themeSwatchHtml();
@@ -1819,6 +2149,91 @@
 
     byId('btnStart').addEventListener('click', beginSession);
     byId('btnMistakes').addEventListener('click', beginMistakeSession);
+    byId('btnMission').addEventListener('click', beginRoomMission);
+    byId('btnMissionSpeak').addEventListener('click', function () {
+      if (roomMission) speak(roomMission.prompt);
+    });
+    byId('btnMissionHint').addEventListener('click', function () {
+      if (roomMission) byId('missionStatus').textContent = roomMission.hint;
+    });
+    byId('btnMissionExit').addEventListener('click', function () {
+      closeRoomMission();
+      byId('btnMission').focus();
+    });
+    byId('btnPet').addEventListener('click', function () {
+      renderPet();
+      showScreen('pet');
+    });
+    byId('btnGarden').addEventListener('click', function () {
+      renderGarden();
+      showScreen('garden');
+    });
+    byId('btnMap').addEventListener('click', function () {
+      mapBookId = state.settings.book;
+      renderChapterMap();
+      showScreen('map');
+    });
+    byId('petChoices').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-adopt]');
+      if (!button || state.world.pet) return;
+      var kind = WORLD.findById(WORLD.pets, button.dataset.adopt);
+      if (!kind) return;
+      state.world.pet = { kind: kind.id, name: '', bond: 0, scarf: false, challengeDay: '', challenges: 0 };
+      save();
+      renderPet();
+      byId('petName').focus();
+      sfxPop();
+    });
+    byId('petName').addEventListener('input', function (e) {
+      if (!state.world.pet) return;
+      state.world.pet.name = e.target.value.trim().slice(0, 12);
+      save();
+    });
+    byId('petCareChoices').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-care]');
+      if (button) careForPet(WORLD.findById(WORLD.care, button.dataset.care), button);
+    });
+    byId('btnPetScarf').addEventListener('click', function () {
+      var pet = state.world.pet;
+      pet.scarf = !pet.scarf;
+      save();
+      renderPetScarf();
+    });
+    byId('btnPetSpeak').addEventListener('click', function () {
+      speak(currentPetTask(state.world.pet).prompt);
+    });
+    byId('btnPetHint').addEventListener('click', function () {
+      byId('petChallengeStatus').textContent = currentPetTask(state.world.pet).hint;
+    });
+    byId('gardenSeeds').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-seed]');
+      if (!button || button.disabled) return;
+      var plant = WORLD.findById(WORLD.plants, button.dataset.seed);
+      selectedSeed = plant.id;
+      speak(plant.en);
+      $$('.seed-choice', byId('gardenSeeds')).forEach(function (seed) {
+        seed.setAttribute('aria-pressed', String(seed === button));
+      });
+      renderGardenPlots(Date.now());
+    });
+    byId('gardenPlots').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-plot]');
+      if (button) workGardenPlot(Number(button.dataset.plot));
+    });
+    byId('btnGardenFence').addEventListener('click', function () {
+      state.world.flowerFence = !state.world.flowerFence;
+      save();
+      renderGarden();
+    });
+    byId('chapterMap').addEventListener('click', function (e) {
+      var button = e.target.closest('[data-chapter]');
+      if (button) claimChapterBadge(Number(button.dataset.chapter));
+    });
+    byId('mapBook').addEventListener('change', function (e) {
+      if (!WORLD.findById(BOOKS, e.target.value)) return;
+      mapBookId = e.target.value;
+      renderChapterMap();
+    });
     byId('roomTabs').addEventListener('click', function (e) {
       var b = e.target.closest('[data-room]');
       if (!b) return;
@@ -1911,8 +2326,23 @@
       save();
     });
 
+    byId('dailyNewLimit').addEventListener('input', function (e) {
+      state.settings.newPerDay = clamp(Number(e.target.value), 4, 15);
+      byId('dailyNewLimitVal').textContent = state.settings.newPerDay;
+      save();
+    });
+
+    byId('learningBook').addEventListener('change', function (e) {
+      var book = WORLD.findById(BOOKS, e.target.value);
+      if (!book || book.id === state.settings.book) return;
+      state.settings.book = book.id;
+      state.settings.startLesson = 1;
+      save();
+      renderSettings();
+    });
+
     byId('startLesson').addEventListener('input', function (e) {
-      var v = clamp(Number(e.target.value) || 1, 1, 35);
+      var v = clamp(Number(e.target.value) || 1, 1, Number(e.target.max));
       state.settings.startLesson = v;
       byId('startLessonVal').textContent = v;
       save();
@@ -2007,6 +2437,12 @@
     });
 
     var room = byId('room');
+    room.addEventListener('click', answerRoomMission, true);
+    room.addEventListener('keydown', function (e) {
+      if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('[role="button"]')) return;
+      e.preventDefault();
+      e.target.click();
+    });
     room.addEventListener('pointerdown', function (e) {
       if (e.target.closest('.room-item')) return;
       if (e.target.closest('#window') || e.target.closest('#stringLights') ||
@@ -2023,7 +2459,12 @@
     });
 
     document.addEventListener('visibilitychange', function () {
-      if (!document.hidden) updateClock();
+      if (!document.hidden) {
+        updateClock();
+        renderMissionButton();
+        updateGardenGrowth();
+        if (byId('screen-pet').classList.contains('active') && state.world.pet) renderPetChallenge();
+      }
     });
   }
 
@@ -2068,6 +2509,7 @@
     updateClock();
     updateBricks();
     setInterval(updateClock, 20000);
+    setInterval(updateGardenGrowth, 1000);
     setupResize();
     registerSW();
     pickVoice();
