@@ -4,6 +4,7 @@
 
   var D = window.WORD_HOUSE_DATA;
   var WORLD = window.WORD_HOUSE_WORLD;
+  var PAINTING = window.WORD_HOUSE_PAINTING;
   var BOOKS = WORLD.availableBooks(D.words);
   var WORDS = BOOKS.reduce(function (words, book) { return words.concat(book.words); }, []);
   var FURNITURE = D.furniture;
@@ -56,6 +57,7 @@
   ];
 
   var state = null;
+  var painter = null;
   var session = null;
   var roomMission = null;
   var petActivity = 'look';
@@ -131,6 +133,7 @@
       settings: { newPerDay: MAX_NEW_PER_DAY, book: defaultBook().id, startLesson: 1, hasDailyNewLimit: true },
       progress: {},
       customWords: [],
+      easelPainting: '',
       world: WORLD.normalizeWorld(),
       stats: {
         days: [], sessions: 0, correct: 0, bricksEarned: 0, extraDate: '', extraCount: 0,
@@ -150,6 +153,7 @@
     s.settings = Object.assign({}, d.settings, raw.settings || {});
     s.stats = Object.assign({}, d.stats, raw.stats || {});
     s.world = WORLD.normalizeWorld(raw.world);
+    s.easelPainting = PAINTING.normalize(raw.easelPainting);
     if (!Array.isArray(s.owned)) s.owned = d.owned.slice();
     if (!Array.isArray(s.placed)) s.placed = d.placed.slice();
     if (!Array.isArray(s.customWords)) s.customWords = [];
@@ -212,7 +216,12 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 忽略存储错误 */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function ensureDay() {
@@ -630,9 +639,9 @@
     } else if (!next) {
       goal.textContent = '家具都收集齐了，小屋被你装得满满当当！';
     } else if (state.bricks >= next.price) {
-      goal.textContent = '现在就能买下 ' + next.emoji + ' ' + next.name + ' 啦';
+      goal.textContent = '现在就能买下 ' + furnitureLabel(next) + ' 啦';
     } else {
-      goal.textContent = '再答对 ' + (next.price - state.bricks) + ' 个词，就能买下 ' + next.emoji + ' ' + next.name;
+      goal.textContent = '再答对 ' + (next.price - state.bricks) + ' 个词，就能买下 ' + furnitureLabel(next);
     }
 
     var label = byId('startLabel');
@@ -1041,9 +1050,35 @@
   }
 
   /* ---------------- 房间里的家具 ---------------- */
-  function itemPx(size) {
-    var w = byId('room').clientWidth || 360;
-    return Math.round(w * size / 100);
+  var furnitureIllustrations = {
+    easel: '<span class="furniture-art art-easel" aria-hidden="true"><i class="art-board"></i></span>',
+    table: '<span class="furniture-art art-table" aria-hidden="true"><i class="art-cup"></i></span>',
+    fan: '<span class="furniture-art art-fan" aria-hidden="true"><i class="art-rotor"></i></span>',
+    bookshelf: '<span class="furniture-art art-bookshelf" aria-hidden="true"><i class="art-books"></i></span>'
+  };
+
+  function furnitureArt(item) {
+    return furnitureIllustrations[item.kind] || escapeHtml(item.emoji || '');
+  }
+
+  function furnitureLabel(item) {
+    return item.emoji ? item.emoji + ' ' + item.name : item.name;
+  }
+
+  function roomDimensions() {
+    var room = byId('room');
+    return { width: room.clientWidth || 360, height: room.clientHeight || 280 };
+  }
+
+  function furnitureSize(item, room) {
+    var width = Math.round(Math.min(room.width, room.height * 1.45) * item.size / 100);
+    var ratio = item.kind === 'rug' ? .36 : item.heightRatio || 1;
+    return { width: width, height: Math.round(width * ratio) };
+  }
+
+  function furnitureLayer(item, pos) {
+    if (item.kind === 'rug') return 2;
+    return item.zone === 'wall' ? 1 : 10 + Math.round(pos.y);
   }
 
   function renderRoom() {
@@ -1051,6 +1086,7 @@
     if (!wrap) return;
     wrap.innerHTML = '';
     var current = state.currentRoom || 'main';
+    var room = roomDimensions();
     state.placed.forEach(function (p) {
       if ((p.room || 'main') !== current) return;
       var item = furnMap[p.item];
@@ -1058,31 +1094,40 @@
       var el = document.createElement('div');
       el.className = 'room-item' + (item.kind === 'rug' ? ' is-rug' : '');
       el.dataset.item = p.item;
-      el.style.left = p.x + '%';
-      el.style.top = p.y + '%';
-      el.style.zIndex = String(10 + Math.round(p.y));
-      if (item.kind === 'rug') {
-        el.style.width = item.size + '%';
-        el.style.height = (item.size * 0.4) + '%';
-      } else {
-        el.textContent = item.emoji;
-        el.style.fontSize = itemPx(item.size) + 'px';
-      }
+      var size = furnitureSize(item, room);
+      var pos = clampPos(item, p.x, p.y, room, size);
+      el.style.left = pos.x + '%';
+      el.style.top = pos.y + '%';
+      el.style.zIndex = String(furnitureLayer(item, pos));
+      el.style.width = size.width + 'px';
+      el.style.height = size.height + 'px';
+      el.style.fontSize = size.width + 'px';
+      if (item.kind !== 'rug') el.innerHTML = furnitureArt(item);
+      el.classList.toggle('item-active', p.active === true);
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', item.name + '，点一下听英文');
+      el.tabIndex = 0;
+      el.setAttribute('aria-label', item.name + (item.kind === 'easel' ? '，打开画纸' : ''));
       el.addEventListener('pointerdown', function (e) { onItemPointerDown(e, el, p); });
+      el.addEventListener('keydown', function (e) {
+        if (pendingPlace || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectPlaced(p, el);
+        playItemEffect(p, el);
+      });
       wrap.appendChild(el);
       if (selectedPlaced && selectedPlaced.item === p.item) el.classList.add('selected');
     });
   }
 
-  function clampPos(item, x, y) {
-    var pad = Math.min(46, (item.size || 10) / 2 + 1);
-    var xx = clamp(x, pad, 100 - pad);
-    var yy;
-    if (item.zone === 'wall') yy = clamp(y, 14, 52);
-    else yy = clamp(y, 66, 92);
-    return { x: xx, y: yy };
+  function clampPos(item, x, y, room, size) {
+    var horizontal = size.width / room.width * 50 + 1;
+    var vertical = size.height / room.height * 50 + 1;
+    var floor = item.zone === 'floor';
+    return {
+      x: clamp(x, horizontal, 100 - horizontal),
+      y: clamp(y, floor ? 66 : Math.max(14, vertical), floor ? Math.min(92, 100 - vertical) : Math.min(52, 64 - vertical))
+    };
   }
 
   function onItemPointerDown(e, el, placed) {
@@ -1090,14 +1135,17 @@
     e.stopPropagation();
     if (pendingPlace) return;
     var startX = e.clientX, startY = e.clientY;
-    var origX = placed.x, origY = placed.y;
     var rect = byId('room').getBoundingClientRect();
     var item = furnMap[placed.item];
+    var room = roomDimensions();
+    var size = furnitureSize(item, room);
+    var initial = clampPos(item, placed.x, placed.y, room, size);
     var moved = false;
 
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
 
     function move(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       var dx = ev.clientX - startX;
       var dy = ev.clientY - startY;
       if (!moved && Math.abs(dx) + Math.abs(dy) > 7) {
@@ -1106,7 +1154,7 @@
         clearSelection();
       }
       if (!moved) return;
-      var pos = clampPos(item, origX + dx / rect.width * 100, origY + dy / rect.height * 100);
+      var pos = clampPos(item, initial.x + dx / rect.width * 100, initial.y + dy / rect.height * 100, room, size);
       placed.x = pos.x;
       placed.y = pos.y;
       el.style.left = pos.x + '%';
@@ -1114,18 +1162,19 @@
       el.style.zIndex = '999';
     }
 
-    function up() {
+    function up(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       el.classList.remove('dragging');
       if (moved) {
-        el.style.zIndex = String(10 + Math.round(placed.y));
+        el.style.zIndex = String(furnitureLayer(item, placed));
         save();
         dismissHint();
-      } else {
+      } else if (ev.type === 'pointerup') {
         selectPlaced(placed, el);
-        playItemEffect(placed.item, el);
+        playItemEffect(placed, el);
       }
     }
 
@@ -1164,7 +1213,8 @@
   function placeItem(itemId, x, y) {
     var item = furnMap[itemId];
     if (!item) return;
-    var pos = clampPos(item, x, y);
+    var room = roomDimensions();
+    var pos = clampPos(item, x, y, room, furnitureSize(item, room));
     var existing = state.placed.filter(function (p) { return p.item === itemId; })[0];
     if (existing) {
       existing.x = pos.x;
@@ -1186,6 +1236,7 @@
     var item = furnMap[itemId];
     if (!item) return;
     pendingPlace = itemId;
+    clearSelection();
     closeSheet();
     showScreen('home');
     renderHome();
@@ -1193,15 +1244,30 @@
     toast('点一下房间里的位置，把' + item.name + '放好');
   }
 
-  function playItemEffect(itemId, el) {
+  function playItemEffect(placed, el) {
+    var itemId = placed.item;
     var item = furnMap[itemId];
     if (!item) return;
     speak(item.en);
+    if (item.kind === 'easel') {
+      painter.open(state.easelPainting);
+      return;
+    }
+    if (item.kind === 'bookshelf') {
+      renderWordbook();
+      showScreen('wordbook');
+      return;
+    }
     showItemBubble(el, item);
     el.classList.add('bounce');
     setTimeout(function () { el.classList.remove('bounce'); }, 520);
 
-    if (itemId === 'f_cat') {
+    if (item.kind === 'table' || item.kind === 'fan') {
+      placed.active = !placed.active;
+      el.classList.toggle('item-active', placed.active);
+      save();
+      sfxPop();
+    } else if (itemId === 'f_cat') {
       sfxMeow();
       hearts(el, '💗');
     } else if (itemId === 'f_rabbit' || itemId === 'f_plant' || itemId === 'f_bigplant' || itemId === 'f_cactus') {
@@ -1280,7 +1346,7 @@
       }
       return '<div class="shop-card' + (owned ? ' owned' : '') + (locked ? ' locked' : '') + '">' +
         '<span class="zone-tag">' + (f.zone === 'wall' ? '墙面' : '地面') + '</span>' +
-        '<div class="shop-emoji">' + f.emoji + '</div>' +
+        '<div class="shop-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
         '<div class="shop-meta"><span class="shop-price">' + COIN_ICON + ' ' + f.price + '</span>' + btn + '</div>' +
@@ -1306,7 +1372,7 @@
     updateBricks();
     sfxPop();
     confetti(46);
-    toast('买到了 ' + item.emoji + ' ' + item.name + '！');
+    toast('买到了 ' + furnitureLabel(item) + '！');
     renderShop();
     renderHome();
     setTimeout(function () { enterPlacement(item.id); }, 520);
@@ -1938,7 +2004,7 @@
       var placed = placedIds.indexOf(id) >= 0;
       return '<div class="inventory-item' + (placed ? ' placed' : '') + '" data-inv="' + id + '">' +
         (placed ? '<span class="inv-check">✓</span>' : '') +
-        '<div class="inv-emoji">' + f.emoji + '</div>' +
+        '<div class="inv-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="inv-name">' + escapeHtml(f.name) + '</div>' +
         '</div>';
     }).join('');
@@ -1962,7 +2028,7 @@
           moved = true;
           ghost = document.createElement('div');
           ghost.className = 'drag-ghost';
-          ghost.textContent = item.emoji;
+          ghost.innerHTML = furnitureArt(item);
           document.body.appendChild(ghost);
           el.style.opacity = '0.45';
         }
@@ -2665,6 +2731,13 @@
   /* ---------------- 启动 ---------------- */
   function init() {
     state = loadState();
+    painter = PAINTING.create(byId('paintDialog'), function (image) {
+      state.easelPainting = image;
+      return save();
+    }, speak);
+    byId('btnTryPainting').addEventListener('click', function () {
+      painter.open(state.easelPainting);
+    });
     buildFurnMap();
     refreshWordMap();
     bindStatic();
