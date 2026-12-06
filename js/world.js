@@ -3,9 +3,9 @@
   'use strict';
 
   var pets = [
-    { id: 'cat', name: '猫咪', en: 'cat' },
-    { id: 'dog', name: '小狗', en: 'dog' },
-    { id: 'rabbit', name: '兔子', en: 'rabbit' }
+    { id: 'cat', name: '猫咪', en: 'cat', play: '正在扑自己的尾巴。', rest: '蜷起来打了个盹。' },
+    { id: 'dog', name: '小狗', en: 'dog', play: '开心地摇着尾巴。', rest: '趴下来休息了一会儿。' },
+    { id: 'rabbit', name: '兔子', en: 'rabbit', play: '竖起耳朵，蹦了几下。', rest: '找了个舒服的地方打盹。' }
   ];
   var care = [
     { id: 'feed', label: '喂食', prompt: 'Feed your pet.', hint: '给宠物喂食。', response: '吃饱啦！' },
@@ -13,6 +13,9 @@
     { id: 'pet', label: '摸摸', prompt: 'Pet your little friend.', hint: '摸摸你的小伙伴。', response: '它开心地靠了过来。' },
     { id: 'play', label: '玩耍', prompt: 'Play with your pet.', hint: '陪宠物玩耍。', response: '玩得真开心！' }
   ];
+  var maxPetBond = 15;
+  var dailyPetBondLimit = 2;
+  var petBondInterval = 90 * 1000;
   var plants = [
     { id: 'flower', name: '小雏菊', en: 'daisy', duration: 30000, requirement: 'starter' },
     { id: 'strawberry', name: '草莓', en: 'strawberry', duration: 120000, requirement: 'mission', unlockText: '完成一次英文小屋任务后解锁' },
@@ -62,7 +65,12 @@
       pet: pet ? {
         kind: pet.kind,
         name: typeof pet.name === 'string' ? pet.name.trim().slice(0, 12) : '',
-        bond: wholeNumber(pet.bond),
+        bond: Math.min(wholeNumber(pet.bond), maxPetBond),
+        bondDay: typeof pet.bondDay === 'string' ? pet.bondDay : '',
+        bondReadyAt: wholeNumber(pet.bondReadyAt),
+        bondActions: care.filter(function (action) {
+          return Array.isArray(pet.bondActions) && pet.bondActions.indexOf(action.id) >= 0;
+        }).map(function (action) { return action.id; }),
         scarf: !!pet.scarf,
         challengeDay: typeof pet.challengeDay === 'string' ? pet.challengeDay : '',
         challenges: wholeNumber(pet.challenges)
@@ -78,6 +86,28 @@
       flowerFence: !!raw.flowerFence,
       chapterBadges: normalizeBadges(raw.chapterBadges)
     };
+  }
+
+  function petBondChances(pet, day) {
+    var scored = pet.bondDay === day ? pet.bondActions.length : 0;
+    return Math.max(0, dailyPetBondLimit - scored);
+  }
+
+  function petBondCooldown(pet, now) {
+    return Math.max(0, pet.bondReadyAt - now);
+  }
+
+  function rewardPetCare(pet, action, day, now) {
+    if (pet.bond >= maxPetBond || !petBondChances(pet, day) || petBondCooldown(pet, now) > 0) return false;
+    if (pet.bondDay !== day) {
+      pet.bondDay = day;
+      pet.bondActions = [];
+    }
+    if (pet.bondActions.indexOf(action.id) >= 0) return false;
+    pet.bondActions.push(action.id);
+    pet.bondReadyAt = now + petBondInterval;
+    pet.bond++;
+    return true;
   }
 
   function plotStage(plot, now) {
@@ -129,7 +159,9 @@
   }
 
   window.WORD_HOUSE_WORLD = {
-    pets: pets, care: care, plants: plants, findById: findById, normalizeWorld: normalizeWorld,
+    pets: pets, care: care, maxPetBond: maxPetBond, petBondChances: petBondChances,
+    petBondCooldown: petBondCooldown, rewardPetCare: rewardPetCare,
+    plants: plants, findById: findById, normalizeWorld: normalizeWorld,
     plotStage: plotStage, firstBook: firstBook, bookId: bookId, availableBooks: availableBooks, chapterProgress: chapterProgress
   };
 })();
