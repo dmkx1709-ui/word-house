@@ -415,6 +415,7 @@ body.in-session #main { height: 100%; }
 .room-items { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 .room-item {
   position: absolute; transform: translate(-50%, -50%);
+  display: grid; place-items: center;
   line-height: 1; cursor: grab; pointer-events: auto;
   touch-action: none; user-select: none; -webkit-user-select: none;
   filter: drop-shadow(0 4px 4px rgba(70, 45, 20, .22));
@@ -422,6 +423,7 @@ body.in-session #main { height: 100%; }
   will-change: left, top, transform;
 }
 .room-item:active { cursor: grabbing; }
+.room-item:focus-visible { outline: 2px solid var(--green-d); outline-offset: 2px; border-radius: 6px; }
 .room-item.dragging {
   transform: translate(-50%, -50%) scale(1.14) rotate(-2deg);
   transition: none; filter: drop-shadow(0 12px 10px rgba(70, 45, 20, .28));
@@ -443,6 +445,119 @@ body.in-session #main { height: 100%; }
   content: ""; position: absolute; inset: 9%;
   border-radius: 50%; border: 2px dashed rgba(255, 245, 225, .45);
 }
+
+.furniture-art {
+  display: inline-block;
+  position: relative;
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.room-item .furniture-art { width: 100%; height: 100%; }
+.furniture-art i, .furniture-art::before, .furniture-art::after { position: absolute; }
+.art-easel::before {
+  content: "";
+  inset: 3% 45% 13% 45%;
+  border-radius: 2px;
+  background: #a57049;
+}
+.art-easel::after {
+  content: "";
+  inset: 15% 4% 2%;
+  background: linear-gradient(90deg, #a16b47, #c58f5d 50%, #8f5a38);
+  clip-path: polygon(46% 0, 54% 0, 94% 100%, 81% 100%, 50% 35%, 19% 100%, 6% 100%);
+}
+.art-board {
+  z-index: 1;
+  inset: 15% 8% 31%;
+  border: .04em solid #be9166;
+  border-bottom: .09em solid #96613e;
+  border-radius: .05em;
+  background:
+    radial-gradient(circle at 67% 29%, #efbb63 0 9%, transparent 10%),
+    linear-gradient(145deg, transparent 0 57%, #a8c58e 58% 68%, transparent 69%),
+    linear-gradient(30deg, #b5d0ab 0 29%, #b9d7e6 30% 45%, #fff5db 46%);
+}
+.art-table::before {
+  content: "";
+  inset: 39% 12% 4%;
+  background: #9b6746;
+  clip-path: polygon(12% 0, 33% 0, 22% 100%, 10% 100%, 17% 18%, 80% 18%, 92% 100%, 80% 100%, 64% 0);
+}
+.art-table::after {
+  content: "";
+  inset: 26% 3% 44%;
+  border-radius: 50%;
+  background: #dcaa72;
+  box-shadow: 0 .09em 0 #9c6846;
+}
+.art-cup {
+  display: none;
+  z-index: 1;
+  inset: 10% 31% 60% 49%;
+  border-radius: 12% 12% 40% 40%;
+  background: #f4e4ba;
+  border: .035em solid #916451;
+}
+.art-cup::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 15%;
+  width: 36%;
+  height: 47%;
+  border: .03em solid #916451;
+  border-radius: 0 60% 60% 0;
+}
+.item-active .art-cup { display: block; }
+.art-fan::before {
+  content: "";
+  inset: 46% 44% 9%;
+  background: #5c857e;
+}
+.art-fan::after {
+  content: "";
+  inset: 84% 13% 3%;
+  border-radius: 55% 55% 32% 32%;
+  background: #6e9b92;
+}
+.art-rotor {
+  z-index: 1;
+  inset: 3% 12% 24%;
+  border-radius: 50%;
+  border: .06em solid #50726d;
+  background-color: #deeee6;
+}
+.art-rotor::before {
+  position: absolute;
+  inset: 5%;
+  content: "";
+  border-radius: 50%;
+  background: conic-gradient(#80aeb1 0deg 56deg, transparent 57deg 120deg, #80aeb1 121deg 176deg,
+    transparent 177deg 240deg, #80aeb1 241deg 296deg, transparent 297deg);
+}
+.art-rotor::after {
+  position: absolute;
+  inset: 39%;
+  content: "";
+  border-radius: 50%;
+  background: #50726d;
+}
+.item-active .art-rotor::before { animation: furnitureFan .7s linear infinite; }
+@keyframes furnitureFan { to { transform: rotate(1turn); } }
+.art-bookshelf {
+  background: linear-gradient(#67462f 9%, #b7855b 10% 47%, #a26b49 48% 54%, #b7855b 55% 91%, #67462f 92%);
+  border: .09em solid #815434;
+  border-radius: .07em;
+}
+.art-books {
+  inset: 11% 11% 8%;
+  background: repeating-linear-gradient(90deg, #9cc0a4 0 12%, #e2b365 12% 22%, #bc7a72 22% 36%,
+    #84583c 36% 40%, #8bb0c5 40% 53%, #f7d9a8 53% 66%, #c0856e 66% 78%, #926047 78% 84%);
+  clip-path: polygon(0 9%, 91% 9%, 91% 42%, 0 42%, 0 59%, 77% 59%, 77% 93%, 0 93%);
+}
+@media (prefers-reduced-motion: reduce) { .item-active .art-rotor::before { animation: none; } }
 
 .room-toolbar {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
@@ -1062,6 +1177,59 @@ textarea:focus { border-color: #A9C9A3; }
 .modal p { margin: 2px 0; font-size: 14.5px; line-height: 1.6; color: #6E5A49; }
 .modal .theme-row { width: 100%; margin: 4px 0 8px; }
 .modal .btn { width: 100%; }
+
+.paint-dialog {
+  width: min(640px, calc(100% - 20px));
+  max-height: 94dvh;
+  overflow: auto;
+  padding: clamp(10px, 2vw, 18px);
+  border: 1px solid #dbc5a7;
+  border-radius: 22px;
+  background: #fff8eb;
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.paint-dialog::backdrop { background: rgba(62, 44, 28, .56); }
+.paint-toolbar, .paint-tools, .paint-palette, .paint-actions { display: flex; align-items: center; gap: 6px; }
+.paint-toolbar { justify-content: space-between; padding-bottom: 8px; }
+.paint-toolbar h2 { margin: 0; font-size: 1.22rem; }
+.paint-tools { flex-wrap: wrap; justify-content: space-between; padding-top: 8px; }
+.paint-palette, .paint-actions { flex-wrap: wrap; }
+.paint-dialog .btn, .paint-color { min-height: 44px; }
+.paint-dialog .btn { padding: 5px 10px; }
+.paint-dialog .btn:disabled { opacity: .6; cursor: default; }
+.paint-canvas {
+  display: block;
+  width: min(100%, 540px, max(150px, calc((90dvh - 163px) * 1.5)));
+  height: auto;
+  margin: 0 auto;
+  outline: 1px solid #e5d6bd;
+  background: #fffdf7;
+  border-radius: 8px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.paint-color {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #fffdfa;
+  cursor: pointer;
+}
+.paint-color::before {
+  content: "";
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--paint-color);
+  box-shadow: inset 0 0 0 1px #0002;
+}
+.paint-color[aria-pressed="true"], #paintEraser[aria-pressed="true"] { border-color: #4a6550; }
+.paint-error { margin: 6px 0 0; color: #943a39; font-size: .85rem; }
+.paint-error:empty { display: none; }
 
 /* ---------- 吐司 / 彩纸 / 金币动画 ---------- */
 .toast {
