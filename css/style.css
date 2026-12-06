@@ -71,6 +71,25 @@ button { cursor: pointer; }
 }
 .brick-chip.just-gained { animation: chipPop .45s ease; }
 .brick-chip.small { font-size: 15px; padding: 4px 9px; }
+.coin-icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  vertical-align: -.13em;
+  border: .09em solid #9f5a11;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fff3a5 0%, #ffd54c 38%, #e89817 100%);
+  box-shadow: inset 0 0 0 .07em #ffde71, 0 1px 0 #a45b11;
+}
+.coin-icon::after {
+  content: "";
+  position: absolute;
+  inset: 23%;
+  background: #a45810;
+  clip-path: polygon(50% 0%, 63% 36%, 100% 50%, 63% 64%, 50% 100%, 37% 64%, 0% 50%, 37% 36%);
+}
 .icon-btn {
   border: 0; background: transparent; font-size: 20px; line-height: 1;
   width: 42px; height: 42px; border-radius: 14px; display: inline-flex;
