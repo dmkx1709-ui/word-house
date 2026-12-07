@@ -1086,7 +1086,30 @@
   };
 
   function furnitureArt(item) {
+    if (item.kind === 'easel' && state && state.easelPainting) {
+      return '<span class="furniture-art art-easel" aria-hidden="true"><i class="art-board has-painting"><img class="art-painting" src="' + escapeHtml(state.easelPainting) + '" alt=""></i></span>';
+    }
     return furnitureIllustrations[item.kind] || escapeHtml(item.emoji || '');
+  }
+
+  function updateEaselArt() {
+    var imgSrc = state && state.easelPainting;
+    $$('.art-easel .art-board').forEach(function (board) {
+      if (imgSrc) {
+        board.classList.add('has-painting');
+        var img = board.querySelector('.art-painting');
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'art-painting';
+          img.alt = '';
+          board.appendChild(img);
+        }
+        if (img.getAttribute('src') !== imgSrc) img.setAttribute('src', imgSrc);
+      } else {
+        board.classList.remove('has-painting');
+        board.innerHTML = '';
+      }
+    });
   }
 
   function furnitureLabel(item) {
@@ -2842,7 +2865,9 @@
     state = loadState();
     painter = PAINTING.create(byId('paintDialog'), function (image) {
       state.easelPainting = image;
-      return save();
+      var ok = save();
+      updateEaselArt();
+      return ok;
     }, speak);
     byId('btnTryPainting').addEventListener('click', function () {
       painter.open(state.easelPainting);
