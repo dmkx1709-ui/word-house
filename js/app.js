@@ -4,6 +4,7 @@
 
   var D = window.WORD_HOUSE_DATA;
   var WORLD = window.WORD_HOUSE_WORLD;
+  var PAINTING = window.WORD_HOUSE_PAINTING;
   var BOOKS = WORLD.availableBooks(D.words);
   var WORDS = BOOKS.reduce(function (words, book) { return words.concat(book.words); }, []);
   var FURNITURE = D.furniture;
@@ -35,7 +36,7 @@
   var PET_REWARD = 2;
   var CHAPTER_REWARD = 12;
   var PET_SPOTS = [
-    { x: 25, y: 88 }, { x: 48, y: 93 }, { x: 73, y: 86 }
+    { x: 24, y: 89 }, { x: 64, y: 92 }, { x: 75, y: 86 }
   ];
   var PET_ACTIVITIES = [
     { id: 'walk', duration: 2900 },
@@ -56,6 +57,7 @@
   ];
 
   var state = null;
+  var painter = null;
   var session = null;
   var roomMission = null;
   var petActivity = 'look';
@@ -120,7 +122,7 @@
       placed: [
         { item: 'f_rug', x: 48, y: 83, room: 'main' },
         { item: 'f_cushion', x: 31, y: 76, room: 'main' },
-        { item: 'f_plant', x: 89, y: 72, room: 'main' }
+        { item: 'f_plant', x: 14, y: 74, room: 'main' }
       ],
       theme: 'cream',
       rooms: defaultRooms(),
@@ -131,6 +133,7 @@
       settings: { newPerDay: MAX_NEW_PER_DAY, book: defaultBook().id, startLesson: 1, hasDailyNewLimit: true },
       progress: {},
       customWords: [],
+      easelPainting: '',
       world: WORLD.normalizeWorld(),
       stats: {
         days: [], sessions: 0, correct: 0, bricksEarned: 0, extraDate: '', extraCount: 0,
@@ -150,6 +153,7 @@
     s.settings = Object.assign({}, d.settings, raw.settings || {});
     s.stats = Object.assign({}, d.stats, raw.stats || {});
     s.world = WORLD.normalizeWorld(raw.world);
+    s.easelPainting = PAINTING.normalize(raw.easelPainting);
     if (!Array.isArray(s.owned)) s.owned = d.owned.slice();
     if (!Array.isArray(s.placed)) s.placed = d.placed.slice();
     if (!Array.isArray(s.customWords)) s.customWords = [];
@@ -212,7 +216,12 @@
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 忽略存储错误 */ }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function ensureDay() {
@@ -378,7 +387,10 @@
 
   /* ---------------- 屏幕与提示 ---------------- */
   function showScreen(name) {
-    if (name !== 'home' && roomMission) closeRoomMission();
+    if (name !== 'home') {
+      if (roomMission) closeRoomMission();
+      clearSelection();
+    }
     $$('.screen').forEach(function (s) {
       s.classList.toggle('active', s.id === 'screen-' + name);
     });
@@ -546,7 +558,7 @@
   /* ---------------- 数据刷新 ---------------- */
   function updateBricks() {
     byId('brickCount').textContent = state.bricks;
-    byId('shopBricks').textContent = state.bricks;
+    if (byId('shopBricks')) byId('shopBricks').textContent = state.bricks;
     if (session) byId('sessionBricks').textContent = session.bricks;
   }
 
@@ -630,9 +642,9 @@
     } else if (!next) {
       goal.textContent = '家具都收集齐了，小屋被你装得满满当当！';
     } else if (state.bricks >= next.price) {
-      goal.textContent = '现在就能买下 ' + next.emoji + ' ' + next.name + ' 啦';
+      goal.textContent = '现在就能买下 ' + furnitureLabel(next) + ' 啦';
     } else {
-      goal.textContent = '再答对 ' + (next.price - state.bricks) + ' 个词，就能买下 ' + next.emoji + ' ' + next.name;
+      goal.textContent = '再答对 ' + (next.price - state.bricks) + ' 个词，就能买下 ' + furnitureLabel(next);
     }
 
     var label = byId('startLabel');
@@ -758,7 +770,8 @@
       care: '正和你待在一起。',
       greet: '抬起头向你打招呼。'
     };
-    byId('petActivity').textContent = name + descriptions[petActivity];
+    var nameGap = /[A-Za-z0-9]$/.test(name) ? ' ' : '';
+    byId('petActivity').textContent = name + nameGap + descriptions[petActivity];
   }
 
   function petIsOnScreen() {
@@ -908,6 +921,29 @@
     }
   }
 
+  function patPet() {
+    var pet = state.world.pet;
+    if (!pet) return;
+    var kind = WORLD.findById(WORLD.pets, pet.kind);
+    var name = pet.name || (kind ? kind.name : '小伙伴');
+    var gap = /[A-Za-z0-9]$/.test(name) ? ' ' : '';
+    var replies = [
+      name + gap + '蹭了蹭你的手，开心极了！',
+      name + gap + '眯起眼睛，很喜欢你摸摸它。',
+      name + gap + '开心地摇了摇尾巴！'
+    ];
+    petActivity = 'care';
+    renderPetActivity();
+    byId('petMood').textContent = replies[Math.floor(Math.random() * replies.length)];
+    var portrait = byId('petPortrait');
+    portrait.classList.remove('pet-bounce');
+    void portrait.offsetWidth;
+    portrait.classList.add('pet-bounce');
+    sfxPop();
+    speak(kind && kind.en === 'dog' ? 'Good puppy!' : 'Good kitty!');
+    schedulePetActivity(2600);
+  }
+
   function practicedWordCount() {
     return allWords().filter(function (word) {
       var progress = state.progress[word.id];
@@ -1041,9 +1077,36 @@
   }
 
   /* ---------------- 房间里的家具 ---------------- */
-  function itemPx(size) {
-    var w = byId('room').clientWidth || 360;
-    return Math.round(w * size / 100);
+  var furnitureIllustrations = {
+    rug: '<span class="furniture-art art-rug" aria-hidden="true"></span>',
+    easel: '<span class="furniture-art art-easel" aria-hidden="true"><i class="art-board"></i></span>',
+    table: '<span class="furniture-art art-table" aria-hidden="true"><i class="art-cup"></i></span>',
+    fan: '<span class="furniture-art art-fan" aria-hidden="true"><i class="art-rotor"></i></span>',
+    bookshelf: '<span class="furniture-art art-bookshelf" aria-hidden="true"><i class="art-books"></i></span>'
+  };
+
+  function furnitureArt(item) {
+    return furnitureIllustrations[item.kind] || escapeHtml(item.emoji || '');
+  }
+
+  function furnitureLabel(item) {
+    return item.emoji ? item.emoji + ' ' + item.name : item.name;
+  }
+
+  function roomDimensions() {
+    var room = byId('room');
+    return { width: room.clientWidth || 360, height: room.clientHeight || 280 };
+  }
+
+  function furnitureSize(item, room) {
+    var width = Math.round(Math.min(room.width, room.height * 1.45) * item.size / 100);
+    var ratio = item.kind === 'rug' ? .36 : item.heightRatio || 1;
+    return { width: width, height: Math.round(width * ratio) };
+  }
+
+  function furnitureLayer(item, pos) {
+    if (item.kind === 'rug') return 2;
+    return item.zone === 'wall' ? 1 : 10 + Math.round(pos.y);
   }
 
   function renderRoom() {
@@ -1051,6 +1114,7 @@
     if (!wrap) return;
     wrap.innerHTML = '';
     var current = state.currentRoom || 'main';
+    var room = roomDimensions();
     state.placed.forEach(function (p) {
       if ((p.room || 'main') !== current) return;
       var item = furnMap[p.item];
@@ -1058,31 +1122,40 @@
       var el = document.createElement('div');
       el.className = 'room-item' + (item.kind === 'rug' ? ' is-rug' : '');
       el.dataset.item = p.item;
-      el.style.left = p.x + '%';
-      el.style.top = p.y + '%';
-      el.style.zIndex = String(10 + Math.round(p.y));
-      if (item.kind === 'rug') {
-        el.style.width = item.size + '%';
-        el.style.height = (item.size * 0.4) + '%';
-      } else {
-        el.textContent = item.emoji;
-        el.style.fontSize = itemPx(item.size) + 'px';
-      }
+      var size = furnitureSize(item, room);
+      var pos = clampPos(item, p.x, p.y, room, size);
+      el.style.left = pos.x + '%';
+      el.style.top = pos.y + '%';
+      el.style.zIndex = String(furnitureLayer(item, pos));
+      el.style.width = size.width + 'px';
+      el.style.height = size.height + 'px';
+      el.style.fontSize = size.width + 'px';
+      if (item.kind !== 'rug') el.innerHTML = furnitureArt(item);
+      el.classList.toggle('item-active', p.active === true);
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', item.name + '，点一下听英文');
+      el.tabIndex = 0;
+      el.setAttribute('aria-label', item.name + (item.kind === 'easel' ? '，打开画纸' : ''));
       el.addEventListener('pointerdown', function (e) { onItemPointerDown(e, el, p); });
+      el.addEventListener('keydown', function (e) {
+        if (pendingPlace || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectPlaced(p, el);
+        playItemEffect(p, el);
+      });
       wrap.appendChild(el);
       if (selectedPlaced && selectedPlaced.item === p.item) el.classList.add('selected');
     });
   }
 
-  function clampPos(item, x, y) {
-    var pad = Math.min(46, (item.size || 10) / 2 + 1);
-    var xx = clamp(x, pad, 100 - pad);
-    var yy;
-    if (item.zone === 'wall') yy = clamp(y, 14, 52);
-    else yy = clamp(y, 66, 92);
-    return { x: xx, y: yy };
+  function clampPos(item, x, y, room, size) {
+    var horizontal = size.width / room.width * 50 + 1;
+    var vertical = size.height / room.height * 50 + 1;
+    var floor = item.zone === 'floor';
+    return {
+      x: clamp(x, horizontal, 100 - horizontal),
+      y: clamp(y, floor ? 66 : Math.max(14, vertical), floor ? Math.min(92, 100 - vertical) : Math.min(52, 64 - vertical))
+    };
   }
 
   function onItemPointerDown(e, el, placed) {
@@ -1090,14 +1163,17 @@
     e.stopPropagation();
     if (pendingPlace) return;
     var startX = e.clientX, startY = e.clientY;
-    var origX = placed.x, origY = placed.y;
     var rect = byId('room').getBoundingClientRect();
     var item = furnMap[placed.item];
+    var room = roomDimensions();
+    var size = furnitureSize(item, room);
+    var initial = clampPos(item, placed.x, placed.y, room, size);
     var moved = false;
 
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
 
     function move(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       var dx = ev.clientX - startX;
       var dy = ev.clientY - startY;
       if (!moved && Math.abs(dx) + Math.abs(dy) > 7) {
@@ -1106,7 +1182,7 @@
         clearSelection();
       }
       if (!moved) return;
-      var pos = clampPos(item, origX + dx / rect.width * 100, origY + dy / rect.height * 100);
+      var pos = clampPos(item, initial.x + dx / rect.width * 100, initial.y + dy / rect.height * 100, room, size);
       placed.x = pos.x;
       placed.y = pos.y;
       el.style.left = pos.x + '%';
@@ -1114,18 +1190,19 @@
       el.style.zIndex = '999';
     }
 
-    function up() {
+    function up(ev) {
+      if (ev.pointerId !== e.pointerId) return;
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       el.classList.remove('dragging');
       if (moved) {
-        el.style.zIndex = String(10 + Math.round(placed.y));
+        el.style.zIndex = String(furnitureLayer(item, placed));
         save();
         dismissHint();
-      } else {
+      } else if (ev.type === 'pointerup') {
         selectPlaced(placed, el);
-        playItemEffect(placed.item, el);
+        playItemEffect(placed, el);
       }
     }
 
@@ -1164,7 +1241,8 @@
   function placeItem(itemId, x, y) {
     var item = furnMap[itemId];
     if (!item) return;
-    var pos = clampPos(item, x, y);
+    var room = roomDimensions();
+    var pos = clampPos(item, x, y, room, furnitureSize(item, room));
     var existing = state.placed.filter(function (p) { return p.item === itemId; })[0];
     if (existing) {
       existing.x = pos.x;
@@ -1186,6 +1264,7 @@
     var item = furnMap[itemId];
     if (!item) return;
     pendingPlace = itemId;
+    clearSelection();
     closeSheet();
     showScreen('home');
     renderHome();
@@ -1193,15 +1272,30 @@
     toast('点一下房间里的位置，把' + item.name + '放好');
   }
 
-  function playItemEffect(itemId, el) {
+  function playItemEffect(placed, el) {
+    var itemId = placed.item;
     var item = furnMap[itemId];
     if (!item) return;
     speak(item.en);
+    if (item.kind === 'easel') {
+      painter.open(state.easelPainting);
+      return;
+    }
+    if (item.kind === 'bookshelf') {
+      renderWordbook();
+      showScreen('wordbook');
+      return;
+    }
     showItemBubble(el, item);
     el.classList.add('bounce');
     setTimeout(function () { el.classList.remove('bounce'); }, 520);
 
-    if (itemId === 'f_cat') {
+    if (item.kind === 'table' || item.kind === 'fan') {
+      placed.active = !placed.active;
+      el.classList.toggle('item-active', placed.active);
+      save();
+      sfxPop();
+    } else if (itemId === 'f_cat') {
       sfxMeow();
       hearts(el, '💗');
     } else if (itemId === 'f_rabbit' || itemId === 'f_plant' || itemId === 'f_bigplant' || itemId === 'f_cactus') {
@@ -1280,13 +1374,13 @@
       }
       return '<div class="shop-card' + (owned ? ' owned' : '') + (locked ? ' locked' : '') + '">' +
         '<span class="zone-tag">' + (f.zone === 'wall' ? '墙面' : '地面') + '</span>' +
-        '<div class="shop-emoji">' + f.emoji + '</div>' +
+        '<div class="shop-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
         '<div class="shop-meta"><span class="shop-price">' + COIN_ICON + ' ' + f.price + '</span>' + btn + '</div>' +
         '</div>';
     }).join('');
-    byId('shopBricks').textContent = state.bricks;
+    if (byId('shopBricks')) byId('shopBricks').textContent = state.bricks;
   }
 
   function buyItem(item) {
@@ -1306,7 +1400,7 @@
     updateBricks();
     sfxPop();
     confetti(46);
-    toast('买到了 ' + item.emoji + ' ' + item.name + '！');
+    toast('买到了 ' + furnitureLabel(item) + '！');
     renderShop();
     renderHome();
     setTimeout(function () { enterPlacement(item.id); }, 520);
@@ -1366,8 +1460,6 @@
     }
     var built = buildSession();
     if (!built.items.length) { toast('词库还是空的，先去设置里加几个词吧'); return; }
-    state.stats.roundsToday = roundsToday() + 1;
-    save();
     var newItems = built.items.filter(function (it) { return it.isNew; });
     var reviewItems = built.items.filter(function (it) { return !it.isNew; });
     session = {
@@ -1387,6 +1479,7 @@
     };
     document.body.classList.add('in-session');
     byId('feedbackBar').classList.add('hidden');
+    byId('learnBar').style.width = '0%';
     byId('sessionBricks').textContent = '0';
     showScreen('learn');
     updateBricks();
@@ -1397,7 +1490,14 @@
   function startQuiz() {
     if (!session) return;
     session.phase = 'quiz';
-    session.newItems.forEach(function (it) { it.taught = true; });
+    session.newItems.forEach(function (it) {
+      it.taught = true;
+      it.quizType = 'recognition';
+    });
+    if (session.newItems.length >= 3) {
+      var listenPick = shuffle(session.newItems.slice()).slice(0, Math.min(2, Math.floor(session.newItems.length / 2)));
+      listenPick.forEach(function (it) { it.quizType = 'listening'; });
+    }
     session.queue = shuffle(session.reviewItems.concat(session.newItems));
     session.idx = 0;
     session.planned = session.queue.length;
@@ -1440,6 +1540,42 @@
     };
     document.body.classList.add('in-session');
     byId('feedbackBar').classList.add('hidden');
+    byId('learnBar').style.width = '0%';
+    byId('sessionBricks').textContent = '0';
+    showScreen('learn');
+    updateBricks();
+    startQuiz();
+  }
+
+  function beginWordbookMistakeSession() {
+    ensureDay();
+    var words = allWords().filter(function (w) { return wordStatus(w).key === 'mistake'; });
+    if (!words.length) {
+      toast('现在没有错题啦，太棒了！');
+      return;
+    }
+    var items = shuffle(words).slice(0, 8).map(function (w) {
+      return { word: w, isNew: false, taught: true, retries: 0 };
+    });
+    session = {
+      queue: [],
+      newItems: [],
+      reviewItems: items,
+      phase: 'quiz',
+      learnIdx: 0,
+      idx: 0,
+      planned: 0,
+      free: false,
+      mistake: true,
+      correctCount: 0,
+      introduced: new Set(),
+      bricks: 0,
+      locked: false,
+      token: Date.now()
+    };
+    document.body.classList.add('in-session');
+    byId('feedbackBar').classList.add('hidden');
+    byId('learnBar').style.width = '0%';
     byId('sessionBricks').textContent = '0';
     showScreen('learn');
     updateBricks();
@@ -1468,13 +1604,17 @@
       '<div class="teach-emoji">' + escapeHtml(w.emoji || '🧩') + '</div>' +
       '<div class="teach-word">' + escapeHtml(w.en) + '</div>' +
       '<div class="teach-zh">' + escapeHtml(w.zh) + '</div>' +
+      (w.example ? '<button class="teach-example" id="btnTeachExample" type="button" lang="en">💬 ' + escapeHtml(w.example) + '</button>' : '') +
       '<button class="speak-btn" id="btnTeachSpeak" aria-label="听发音">🔊</button>' +
       '<div class="learn-counter">第 ' + n + ' / ' + total + ' 个新词 · 先认识，等会儿一起考</div>' +
       '<button class="btn primary big" id="btnKnowIt">' + (last ? '学完啦，开始答题' : '认识啦，下一个') + '</button>' +
-      (last ? '<div class="spell-hint">接下来会打乱顺序考你，不会按这个顺序出题</div>' : '') +
+      (last ? '<div class="spell-hint">接下来会打乱顺序考你，包含认词和听音哦</div>' : '') +
       '</div>';
 
     byId('btnTeachSpeak').addEventListener('click', function () { speak(w.en); });
+    if (byId('btnTeachExample')) {
+      byId('btnTeachExample').addEventListener('click', function () { speak(w.example); });
+    }
     byId('btnKnowIt').addEventListener('click', function () {
       if (!session || session.phase !== 'learn') return;
       if (session.newItems[session.learnIdx] !== item) return;
@@ -1496,7 +1636,7 @@
     session.locked = false;
     byId('feedbackBar').classList.add('hidden');
     byId('feedbackBar').innerHTML = '';
-    var pct = Math.min(99, Math.round(session.idx / Math.max(1, session.planned) * 100));
+    var pct = Math.min(99, Math.round(session.correctCount / Math.max(1, session.planned) * 100));
     byId('learnBar').style.width = pct + '%';
     renderQuestion(item);
     var body = byId('learnBody');
@@ -1527,7 +1667,7 @@
     var w = item.word;
     var p = state.progress[w.id];
     var box = p ? p.box : 0;
-    if (item.isNew) return 'recognition';
+    if (item.isNew) return item.quizType || 'recognition';
     var spellable = /^[A-Za-z]+$/.test(w.en) && w.en.length >= 3 && w.en.length <= 10;
     if (box >= 2 && spellable && Math.random() < 0.6) return 'spelling';
     if (box >= 1 && Math.random() < 0.55) return 'listening';
@@ -1537,7 +1677,11 @@
   function makeChoices(word, type) {
     var field = type === 'recognition' ? 'en' : 'zh';
     var correct = word[field];
+    var isPhrase = word.en.indexOf(' ') >= 0;
     var pool = allWords().filter(function (w) { return w.id !== word.id; });
+    var nearby = pool.filter(function (w) {
+      return word.lesson && w.lesson && Math.abs(w.lesson - word.lesson) <= 3 && (w.en.indexOf(' ') >= 0) === isPhrase;
+    });
     var same = pool.filter(function (w) { return w.cat === word.cat; });
     var seen = new Set([correct]);
     var chosen = [];
@@ -1554,7 +1698,8 @@
         if (!seen.has(v)) { seen.add(v); chosen.push(v); }
       }
     }
-    addFrom(same);
+    addFrom(nearby);
+    if (chosen.length < 3) addFrom(same);
     if (chosen.length < 3) addFrom(pool);
     return shuffle([correct].concat(chosen));
   }
@@ -1791,30 +1936,38 @@
     var bar = byId('feedbackBar');
     var w = item.word;
     bar.className = 'feedback-bar ' + (good ? 'good' : 'bad');
+    var exampleHtml = w.example ? '<div class="fb-example" lang="en">' + escapeHtml(w.example) + '</div>' : '';
     if (good) {
       bar.innerHTML = '<div class="fb-emoji">🎉</div>' +
         '<div class="fb-text"><div class="fb-title">太棒了！+1 ' + COIN_ICON + '</div>' +
-        '<div class="fb-sub">' + escapeHtml(w.en) + ' · ' + escapeHtml(w.zh) + '</div></div>' +
+        '<div class="fb-sub">' + escapeHtml(w.en) + ' · ' + escapeHtml(w.zh) + '</div>' + exampleHtml + '</div>' +
         '<button class="btn" id="fbNext">继续</button>';
     } else {
       bar.innerHTML = '<div class="fb-emoji">🌱</div>' +
         '<div class="fb-text"><div class="fb-title">没关系，再记一次</div>' +
-        '<div class="fb-sub">正确答案：<b>' + escapeHtml(w.en) + '</b> · ' + escapeHtml(w.zh) + '</div></div>' +
+        '<div class="fb-sub">正确答案：<b>' + escapeHtml(w.en) + '</b> · ' + escapeHtml(w.zh) + '</div>' + exampleHtml + '</div>' +
         '<button class="btn soft" id="fbNext">记住了</button>';
     }
     bar.classList.remove('hidden');
     var done = false;
     var tok = session ? session.token : null;
+    function onKey(e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        go();
+      }
+    }
     function go() {
       if (done) return;
+      document.removeEventListener('keydown', onKey);
       if (!session || session.token !== tok) return;
       done = true;
       onNext();
     }
     byId('fbNext').addEventListener('click', go);
+    document.addEventListener('keydown', onKey);
     if (good) {
       setTimeout(function () { speak(w.en); }, 280);
-      setTimeout(go, 1300);
     } else {
       setTimeout(function () { speak(w.en); }, 260);
     }
@@ -1876,9 +2029,14 @@
     if (!session) return;
     var s = session;
     var key = todayKey();
+    ensureDay();
+    if (!s.mistake && !s.free) {
+      state.stats.roundsToday = roundsToday() + 1;
+    }
     if (state.stats.days.indexOf(key) < 0) state.stats.days.push(key);
     state.stats.sessions = (state.stats.sessions || 0) + 1;
     save();
+    byId('learnBar').style.width = '100%';
     document.body.classList.remove('in-session');
 
     byId('sumCorrect').textContent = s.correctCount;
@@ -1938,7 +2096,7 @@
       var placed = placedIds.indexOf(id) >= 0;
       return '<div class="inventory-item' + (placed ? ' placed' : '') + '" data-inv="' + id + '">' +
         (placed ? '<span class="inv-check">✓</span>' : '') +
-        '<div class="inv-emoji">' + f.emoji + '</div>' +
+        '<div class="inv-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="inv-name">' + escapeHtml(f.name) + '</div>' +
         '</div>';
     }).join('');
@@ -1962,7 +2120,7 @@
           moved = true;
           ghost = document.createElement('div');
           ghost.className = 'drag-ghost';
-          ghost.textContent = item.emoji;
+          ghost.innerHTML = furnitureArt(item);
           document.body.appendChild(ghost);
           el.style.opacity = '0.45';
         }
@@ -2031,6 +2189,12 @@
       '<div class="stat"><b>' + learning + '</b><span>学习中</span></div>' +
       '<div class="stat"><b>' + mistakeCount + '</b><span>错题</span></div>' +
       '<div class="stat"><b>' + mastered + '</b><span>已掌握</span></div>';
+
+    var wbMistakeBtn = byId('btnWordbookMistakes');
+    if (wbMistakeBtn) {
+      byId('wbMistakeNum').textContent = mistakeCount;
+      wbMistakeBtn.classList.toggle('hidden', mistakeCount === 0);
+    }
 
     var q = wordQuery.trim().toLowerCase();
     var list = words.filter(function (w) {
@@ -2422,9 +2586,20 @@
     });
     byId('btnDecorate').addEventListener('click', openSheet);
     byId('btnWordbook').addEventListener('click', function () {
+      wordQuery = '';
+      byId('wordSearch').value = '';
       renderWordbook();
       showScreen('wordbook');
     });
+    if (byId('btnWordbookMistakes')) {
+      byId('btnWordbookMistakes').addEventListener('click', beginWordbookMistakeSession);
+    }
+    if (byId('btnPetPat')) {
+      byId('btnPetPat').addEventListener('click', patPet);
+    }
+    if (byId('petPortrait')) {
+      byId('petPortrait').addEventListener('click', patPet);
+    }
 
     byId('btnQuitLearn').addEventListener('click', quitSession);
     byId('btnSummaryHome').addEventListener('click', function () {
@@ -2665,6 +2840,13 @@
   /* ---------------- 启动 ---------------- */
   function init() {
     state = loadState();
+    painter = PAINTING.create(byId('paintDialog'), function (image) {
+      state.easelPainting = image;
+      return save();
+    }, speak);
+    byId('btnTryPainting').addEventListener('click', function () {
+      painter.open(state.easelPainting);
+    });
     buildFurnMap();
     refreshWordMap();
     bindStatic();

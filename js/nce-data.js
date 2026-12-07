@@ -9,41 +9,41 @@
 
   var raw = [
     { lesson: 1, words: [
-      ['excuse', '原谅', '🙏'],
-      ['me', '我（宾格）', '🙋'],
-      ['yes', '是的', '✅'],
-      ['is', '是（第三人称单数）', '🔤'],
-      ['this', '这', '👉'],
-      ['your', '你的；你们的', '🫵'],
-      ['handbag', '（女用）手提包', '👜'],
-      ['pardon', '原谅；请再说一遍', '🙏'],
-      ['it', '它', '📦'],
-      ['thank you', '感谢你（们）', '🙏'],
-      ['very much', '非常地', '❤️']
+      ['excuse', '原谅；打扰一下', '🙋‍♂️', 'Excuse me, is this your pen?'],
+      ['me', '我（放在动词后）', '🙋', 'Please help me.'],
+      ['yes', '是的', '✅', 'Yes, it is my book.'],
+      ['is', '是（他/她/它）', '🔤', 'This is my cute cat.'],
+      ['this', '这；这个', '👉', 'This is my room.'],
+      ['your', '你的；你们的', '🫵', 'Is this your bag?'],
+      ['handbag', '手提包', '👜', 'My mum has a red handbag.'],
+      ['pardon', '请再说一遍', '👂', 'Pardon? Can you say it again?'],
+      ['it', '它', '📦', 'It is a sunny day.'],
+      ['thank you', '感谢你（们）', '💐', 'Thank you for your help!'],
+      ['very much', '非常地', '❤️', 'I like reading very much.']
     ]},
     { lesson: 2, words: [
-      ['pen', '钢笔', '🖊️'],
-      ['pencil', '铅笔', '✏️'],
-      ['book', '书', '📖'],
-      ['watch', '手表', '⌚'],
-      ['coat', '上衣；外衣', '🧥'],
-      ['dress', '连衣裙', '👗'],
-      ['skirt', '裙子', '👚'],
-      ['shirt', '衬衣', '👔'],
-      ['car', '小汽车', '🚗'],
-      ['house', '房子', '🏠']
+      ['pen', '钢笔', '🖊️', 'I write with a blue pen.'],
+      ['pencil', '铅笔', '✏️', 'This is my yellow pencil.'],
+      ['book', '书', '📖', 'I have a fun story book.'],
+      ['watch', '手表', '⌚', 'My new watch tells the time.'],
+      ['coat', '上衣；外衣', '🧥', 'Put on your warm coat.'],
+      ['dress', '连衣裙', '👗', 'She wears a pink dress.'],
+      ['skirt', '裙子', '👚', 'That blue skirt is pretty.'],
+      ['shirt', '衬衣', '👔', 'His white shirt is clean.'],
+      ['car', '小汽车', '🚗', 'Dad drives a small car.'],
+      ['house', '房子', '🏠', 'Welcome to my word house!']
     ]},
     { lesson: 3, words: [
-      ['umbrella', '伞', '☂️'],
-      ['please', '请', '🙏'],
-      ['here', '这里', '📍'],
-      ['my', '我的', '🫵'],
-      ['ticket', '票', '🎫'],
-      ['number', '号码', '🔢'],
-      ['five', '五', '5️⃣'],
-      ['sorry', '对不起的', '😔'],
-      ['sir', '先生', '🎩'],
-      ['cloakroom', '衣帽存放处', '🧥']
+      ['umbrella', '伞', '☂️', 'Take an umbrella on a rainy day.'],
+      ['please', '请', '🙏', 'Open the window, please.'],
+      ['here', '这里', '📍', 'Here is your ticket.'],
+      ['my', '我的', '🎒', 'My cat loves to sleep.'],
+      ['ticket', '票', '🎫', 'Here is my train ticket.'],
+      ['number', '号码；数字', '🔢', 'My lucky number is five.'],
+      ['five', '五', '5️⃣', 'I have five pencils.'],
+      ['sorry', '对不起的', '😔', 'Sorry, I am late.'],
+      ['sir', '先生', '🎩', 'Good morning, sir!'],
+      ['cloakroom', '衣帽存放处', '🧥', 'Leave your coat in the cloakroom.']
     ]},
     { lesson: 4, words: [
       ['suit', '一套衣服', '🤵'],
@@ -84,16 +84,16 @@
       ['Fiat', '菲亚特', '🚗']
     ]},
     { lesson: 7, words: [
-      ['I', '我', '🙋'],
-      ['am', '是（第一人称单数）', '🔤'],
-      ['are', '是（复数）', '🔤'],
-      ['name', '名字', '🏷️'],
-      ['what', '什么', '❓'],
-      ['nationality', '国籍', '🌍'],
-      ['job', '工作', '💼'],
-      ['keyboard', '电脑键盘', '⌨️'],
-      ['operator', '操作人员', '🧑‍💻'],
-      ['engineer', '工程师', '👨‍🔧']
+      ['I', '我', '🙋', 'I am a student.'],
+      ['am', '是（配合 I 用）', '🔤', 'I am ten years old.'],
+      ['are', '是（配合 you/we/they 用）', '🔤', 'You are my best friend.'],
+      ['name', '名字', '🏷️', 'What is your name?'],
+      ['what', '什么', '❓', 'What colour is your bag?'],
+      ['nationality', '国籍', '🌍', 'What is your nationality?'],
+      ['job', '工作', '💼', 'Her job is a teacher.'],
+      ['keyboard', '电脑键盘', '⌨️', 'I type on the keyboard.'],
+      ['operator', '操作人员', '🧑‍💻', 'She is a computer operator.'],
+      ['engineer', '工程师', '👨‍🔧', 'My uncle is an engineer.']
     ]},
     { lesson: 8, words: [
       ['policeman', '警察', '👮'],
@@ -379,6 +379,7 @@
       var en = row[0];
       var zh = row[1];
       var emoji = row[2] || '🧩';
+      var example = row[3] || '';
       var key = en.toLowerCase() + '|' + zh;
       if (seenWords[key]) return;
       seenWords[key] = true;
@@ -395,6 +396,7 @@
         en: en,
         zh: zh,
         emoji: emoji,
+        example: example,
         cat: cat,
         level: level,
         lesson: unit.lesson
