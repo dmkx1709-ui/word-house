@@ -1,4 +1,4 @@
-const CACHE = 'wordhouse-v27';
+const CACHE = 'wordhouse-v28';
 const FILES = [
   './',
   './index.html',
@@ -7,7 +7,6 @@ const FILES = [
   './js/nce-data.js',
   './js/world.js',
   './js/painting.js',
-  './js/iso-room.js',
   './js/app.js',
   './manifest.webmanifest',
   './icons/icon.svg',

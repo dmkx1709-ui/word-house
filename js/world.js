@@ -158,15 +158,9 @@
     }).filter(function (chapter) { return chapter.words > 0; });
   }
 
-  function getPets(world) {
-    if (!world) return [];
-    if (Array.isArray(world.pets) && world.pets.length) return world.pets;
-    return world.pet ? [world.pet] : [];
-  }
-
   window.WORD_HOUSE_WORLD = {
     pets: pets, care: care, maxPetBond: maxPetBond, petBondChances: petBondChances,
-    petBondCooldown: petBondCooldown, rewardPetCare: rewardPetCare, getPets: getPets,
+    petBondCooldown: petBondCooldown, rewardPetCare: rewardPetCare,
     plants: plants, findById: findById, normalizeWorld: normalizeWorld,
     plotStage: plotStage, firstBook: firstBook, bookId: bookId, availableBooks: availableBooks, chapterProgress: chapterProgress
   };
