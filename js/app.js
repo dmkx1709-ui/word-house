@@ -5,6 +5,7 @@
   var D = window.WORD_HOUSE_DATA;
   var WORLD = window.WORD_HOUSE_WORLD;
   var PAINTING = window.WORD_HOUSE_PAINTING;
+  var KAIRO = window.WORD_HOUSE_KAIRO;
   var BOOKS = WORLD.availableBooks(D.words);
   var WORDS = BOOKS.reduce(function (words, book) { return words.concat(book.words); }, []);
   var FURNITURE = D.furniture;
@@ -58,6 +59,7 @@
 
   var state = null;
   var painter = null;
+  var actorsCtrl = null;
   var session = null;
   var roomMission = null;
   var petActivity = 'look';
@@ -70,6 +72,8 @@
   var selectedPlaced = null;
   var pendingPlace = null;
   var shopZone = 'all';
+  var bottomShopFilter = 'all';
+  var isoMigrationNotice = false;
   var wordFilter = 'all';
   var wordQuery = '';
   var toastTimer = null;
@@ -116,13 +120,13 @@
 
   function defaultState() {
     return {
-      v: 4,
+      v: 5,
       bricks: 20,
       owned: ['f_rug', 'f_cushion', 'f_plant'],
       placed: [
-        { item: 'f_rug', x: 48, y: 83, room: 'main' },
-        { item: 'f_cushion', x: 31, y: 76, room: 'main' },
-        { item: 'f_plant', x: 14, y: 74, room: 'main' }
+        { item: 'f_rug', fx: 0.62, fy: 0.80, room: 'main' },
+        { item: 'f_cushion', fx: 0.44, fy: 0.84, room: 'main' },
+        { item: 'f_plant', fx: 0.71, fy: 0.69, room: 'main' }
       ],
       theme: 'cream',
       rooms: defaultRooms(),
@@ -147,6 +151,7 @@
   function normalizeState(raw) {
     var d = defaultState();
     if (!raw || typeof raw !== 'object') return d;
+    var rawVersion = Number(raw.v) || 0;
     var s = {};
     for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) s[k] = raw[k] !== undefined ? raw[k] : d[k];
     s.v = d.v;
@@ -154,8 +159,17 @@
     s.stats = Object.assign({}, d.stats, raw.stats || {});
     s.world = WORLD.normalizeWorld(raw.world);
     s.easelPainting = PAINTING.normalize(raw.easelPainting);
-    if (!Array.isArray(s.owned)) s.owned = d.owned.slice();
-    if (!Array.isArray(s.placed)) s.placed = d.placed.slice();
+
+    var validIds = new Set(FURNITURE.map(function (f) { return f.id; }));
+    var ownedList = Array.isArray(raw.owned) ? raw.owned.filter(function (id) { return validIds.has(id); }) : d.owned.slice();
+    var rawPlaced = Array.isArray(raw.placed) ? raw.placed : [];
+    rawPlaced.forEach(function (p) {
+      if (p && validIds.has(p.item) && ownedList.indexOf(p.item) < 0) {
+        ownedList.push(p.item);
+      }
+    });
+    s.owned = ownedList.filter(function (id, idx) { return ownedList.indexOf(id) === idx; });
+
     if (!Array.isArray(s.customWords)) s.customWords = [];
     if (!Array.isArray(s.stats.days)) s.stats.days = [];
     if (!s.progress || typeof s.progress !== 'object') s.progress = {};
@@ -163,7 +177,7 @@
     // 将原先的两个默认档升级到五轮的容量，沿用其他已设定的数字。
     var oldNewLimit = Math.round(Number(s.settings.newPerDay));
     var useNewDefault = !raw.settings || !raw.settings.hasDailyNewLimit ||
-      (Number(raw.v) < 4 && (oldNewLimit === 8 || oldNewLimit === 15));
+      (rawVersion < 4 && (oldNewLimit === 8 || oldNewLimit === 15));
     s.settings.newPerDay = useNewDefault
       ? MAX_NEW_PER_DAY
       : clamp(oldNewLimit || MAX_NEW_PER_DAY, 4, MAX_NEW_PER_DAY);
@@ -189,7 +203,28 @@
     if (!raw.rooms && ['cream', 'mint', 'pink'].indexOf(s.theme) >= 0) rooms.main.theme = s.theme;
     s.rooms = rooms;
     if (!s.currentRoom || !s.rooms[s.currentRoom] || !s.rooms[s.currentRoom].unlocked) s.currentRoom = 'main';
-    s.placed.forEach(function (p) { if (!p.room || !s.rooms[p.room]) p.room = 'main'; });
+
+    // 旧存档迁移红线：v < 5 清空旧百分比坐标 placed，保留已拥有家具并提示重新摆放
+    if (rawVersion < 5) {
+      s.placed = [];
+      if (raw.onboarded && s.owned.length > 0) {
+        isoMigrationNotice = true;
+      }
+    } else {
+      s.placed = rawPlaced.filter(function (p) {
+        return p && validIds.has(p.item);
+      }).map(function (p) {
+        var copy = Object.assign({}, p);
+        if (!copy.room || !s.rooms[copy.room]) copy.room = 'main';
+        if (copy.item === 'f_plant' && Number.isFinite(copy.fx) && Number.isFinite(copy.fy) &&
+          copy.fx >= 0.12 && copy.fx <= 0.24 && copy.fy >= 0.66 && copy.fy <= 0.76) {
+          copy.fx = 0.71;
+          copy.fy = 0.69;
+        }
+        return copy;
+      });
+    }
+
     s.stats.dayKey = s.stats.dayKey || '';
     s.stats.roundsToday = Number(s.stats.roundsToday) || 0;
     s.stats.mistakeSessions = Number(s.stats.mistakeSessions) || 0;
@@ -454,9 +489,17 @@
     });
   }
 
-  function renderHouseName() {
+  function syncDoorSign() {
     var sign = byId('doorSign');
-    if (sign) sign.textContent = state.houseName;
+    if (!sign) return;
+    var name = (state.houseName || '').trim();
+    var isDefault = !name || name === 'MY ROOM' || name === '我的小屋' || name === '单词小屋';
+    sign.classList.toggle('hidden', isDefault);
+    sign.textContent = name || 'MY ROOM';
+  }
+
+  function renderHouseName() {
+    syncDoorSign();
     var settingsInput = byId('houseName');
     if (settingsInput) settingsInput.value = state.houseName;
     var onboardInput = byId('houseNameInput');
@@ -610,6 +653,7 @@
     applyLights();
     renderRoomTabs();
     renderRoom();
+    renderBottomShop();
     renderPetActivity();
 
     var cs = completionStats();
@@ -637,7 +681,7 @@
     var goal = byId('goalLine');
     if (roomCount >= 12 && lockedRoom) {
       goal.textContent = state.bricks >= lockedRoom.cost
-        ? ('可以扩建「' + lockedRoom.name + '」啦，点房间上方的锁 🔒')
+        ? ('可以扩建「' + lockedRoom.name + '」啦，点下方「📐 扩建」')
         : ('这间屋有点挤了，再攒 ' + (lockedRoom.cost - state.bricks) + ' 枚金币扩建' + lockedRoom.name);
     } else if (!next) {
       goal.textContent = '家具都收集齐了，小屋被你装得满满当当！';
@@ -652,18 +696,18 @@
     var startBtn = byId('btnStart');
     if (prev.roundsUsed >= MAX_ROUNDS) {
       startBtn.disabled = true;
-      label.textContent = '今天的 ' + MAX_ROUNDS + ' 轮学完啦';
-      sub.textContent = '明天再来，小屋会等你';
+      label.textContent = '已学完';
+      sub.textContent = MAX_ROUNDS + ' 轮完成';
     } else {
       startBtn.disabled = false;
       if (prev.due + prev.fresh > 0) {
-        label.textContent = '开始单词练习';
+        label.textContent = '背单词';
         sub.textContent = prev.fresh > 0
-          ? ('新词 ' + prev.fresh + ' · 复习 ' + prev.dueShown)
-          : ('复习 ' + prev.dueShown + ' 个词');
+          ? ('新' + prev.fresh + ' · 复' + prev.dueShown)
+          : ('复习 ' + prev.dueShown + '词');
       } else {
-        label.textContent = '自由练习一小轮';
-        sub.textContent = '今天的词都复习完啦';
+        label.textContent = '自由练';
+        sub.textContent = '温习词汇';
       }
     }
 
@@ -680,10 +724,10 @@
   /* ---------------- 英文小屋任务 ---------------- */
   function renderMissionButton() {
     var btn = byId('btnMission');
+    var sub = byId('missionRailSub');
     var done = state.stats.roomMissionDay === todayKey();
-    btn.classList.toggle('hidden', !!roomMission);
-    btn.disabled = done;
-    btn.textContent = done ? '今日英文小屋任务已完成' : '英文小屋任务 · ' + MISSION_REWARD + ' 枚金币';
+    btn.disabled = done || !!roomMission;
+    if (sub) sub.textContent = done ? '已完成' : (MISSION_REWARD + ' 枚金币');
   }
 
   function beginRoomMission() {
@@ -731,8 +775,33 @@
   }
 
   /* ---------------- 宠物、花园和学习地图 ---------------- */
-  function courtyardArt(id, className) {
-    return '<svg aria-hidden="true" class="' + className + '"><use href="icons/courtyard.svg#' + id + '"></use></svg>';
+  function kairoPetSprite(kindId, activity) {
+    if (kindId === 'dog') {
+      if (activity === 'walk') return 'assets/sprites/dog_walk.png';
+      if (activity === 'rest') return 'assets/sprites/dog_sleep.png';
+      return 'assets/sprites/dog_sit.png';
+    }
+    if (kindId === 'rabbit') {
+      if (activity === 'walk') return 'assets/sprites/rabbit_hop.png';
+      if (activity === 'rest') return 'assets/sprites/rabbit_sleep.png';
+      return 'assets/sprites/rabbit_sit.png';
+    }
+    if (activity === 'walk') return 'assets/sprites/cat_walk.png';
+    if (activity === 'rest') return 'assets/sprites/cat_sleep.png';
+    if (activity === 'play') return 'assets/sprites/cat_yarn.png';
+    return 'assets/sprites/cat_sit.png';
+  }
+
+  function kairoGardenSprite(id) {
+    if (id === 'flower') return 'assets/sprites/garden_flower.png';
+    if (id === 'strawberry') return 'assets/sprites/garden_strawberry.png';
+    if (id === 'carrot') return 'assets/sprites/garden_carrot.png';
+    return 'assets/sprites/garden_seedling.png';
+  }
+
+  function gardenArt(id, className) {
+    return '<img class="kairo-garden-sprite' + (className ? ' ' + className : '') +
+      '" src="' + kairoGardenSprite(id) + '" alt="" draggable="false">';
   }
 
   function currentPetTask(pet) {
@@ -743,24 +812,29 @@
     var pet = state.world.pet;
     var roomPet = byId('roomPet');
     roomPet.classList.toggle('hidden', !pet);
+    if (actorsCtrl) actorsCtrl.refresh();
     if (!pet) return;
 
     var kind = WORLD.findById(WORLD.pets, pet.kind);
     var name = pet.name || kind.name;
     var spot = PET_SPOTS[petSpot];
-    roomPet.setAttribute('aria-label', '去看' + name);
-    ['roomPet', 'petPortrait'].forEach(function (id) {
-      var avatar = byId(id);
+    roomPet.setAttribute('aria-label', name);
+    var avatar = byId('petPortrait');
+    if (avatar) {
+      var spriteSrc = kairoPetSprite(pet.kind, petActivity);
       if (avatar.dataset.kind !== pet.kind) {
         avatar.dataset.kind = pet.kind;
-        avatar.innerHTML = '<span class="pet-avatar">' + courtyardArt(pet.kind, 'pet-art') +
+        avatar.innerHTML = '<span class="pet-avatar">' +
+          '<img class="pet-art kairo-pet-sprite" src="' + spriteSrc + '" alt="" draggable="false">' +
           '<span class="pet-scarf" aria-hidden="true"></span></span>';
+      } else {
+        var img = avatar.querySelector('img.kairo-pet-sprite');
+        if (img && img.getAttribute('src') !== spriteSrc) img.setAttribute('src', spriteSrc);
       }
       avatar.dataset.activity = petActivity;
       avatar.style.setProperty('--pet-x', spot.x + '%');
       avatar.classList.toggle('has-scarf', pet.scarf);
-    });
-    roomPet.style.setProperty('--pet-y', spot.y + '%');
+    }
 
     var descriptions = {
       walk: '正在屋里到处走走。',
@@ -817,7 +891,8 @@
     if (!pet) {
       byId('petChoices').innerHTML = WORLD.pets.map(function (kind) {
         return '<button class="pet-choice" data-adopt="' + kind.id + '">' +
-          courtyardArt(kind.id, 'pet-art') + '<strong>领养' + kind.name + '</strong>' +
+          '<img class="pet-art kairo-pet-sprite" src="' + kairoPetSprite(kind.id, 'look') + '" alt="" draggable="false">' +
+          '<strong>领养' + kind.name + '</strong>' +
           '<span lang="en">' + kind.en + '</span></button>';
       }).join('');
       return;
@@ -966,8 +1041,8 @@
     byId('gardenPlots').innerHTML = state.world.plots.map(function (plot, index) {
       var stage = WORLD.plotStage(plot, now);
       var plant = WORLD.findById(WORLD.plants, plot ? plot.kind : selectedSeed);
-      var art = stage === 'ready' ? courtyardArt(plant.id, 'plant-art') :
-        plot ? courtyardArt('seedling', 'plant-art') : '';
+      var art = stage === 'ready' ? gardenArt(plant.id, 'plant-art') :
+        plot ? gardenArt('seedling', 'plant-art') : '';
       var note = { empty: '空地', seed: '种好了，浇些水吧', growing: '正在长大', ready: '可以收获了' }[stage];
       var action = { empty: '种' + plant.name, seed: '浇水', growing: '生长中', ready: '收获' + plant.name }[stage];
       return '<article class="garden-plot" data-stage="' + stage + '">' +
@@ -1000,7 +1075,7 @@
     byId('gardenSeeds').innerHTML = WORLD.plants.map(function (plant) {
       var available = seedAvailable(plant);
       return '<button class="seed-choice" data-seed="' + plant.id + '" aria-pressed="' + (selectedSeed === plant.id) + '"' +
-        (available ? '' : ' disabled') + '>' + courtyardArt(plant.id, 'seed-art') +
+        (available ? '' : ' disabled') + '>' + gardenArt(plant.id, 'seed-art') +
         '<strong>' + plant.name + '</strong><span lang="en">' + plant.en + '</span>' +
         (available ? '' : '<small>' + plant.unlockText + '</small>') + '</button>';
     }).join('');
@@ -1076,109 +1151,67 @@
     toast('获得「' + chapter.name + '」纪念章和 ' + CHAPTER_REWARD + ' 枚金币');
   }
 
-  /* ---------------- 房间里的家具 ---------------- */
-  var furnitureIllustrations = {
-    rug: '<span class="furniture-art art-rug" aria-hidden="true"></span>',
-    easel: '<span class="furniture-art art-easel" aria-hidden="true"><i class="art-board"></i></span>',
-    table: '<span class="furniture-art art-table" aria-hidden="true"><i class="art-cup"></i></span>',
-    fan: '<span class="furniture-art art-fan" aria-hidden="true"><i class="art-rotor"></i></span>',
-    bookshelf: '<span class="furniture-art art-bookshelf" aria-hidden="true"><i class="art-books"></i></span>'
-  };
+  /* ---------------- 房间里的家具 (2.5D Kairosoft) ---------------- */
+  function furnitureThumbHtml(item, className) {
+    if (item.sprite) {
+      return '<div class="' + (className || 'shop-thumb') + '"><img src="' + escapeHtml(item.sprite) + '" alt="" draggable="false"></div>';
+    }
+    return '<div class="' + (className || 'shop-thumb') + '"><div class="kairo-fallback-badge"><span>' + escapeHtml(item.emoji || '🪑') + '</span></div></div>';
+  }
 
   function furnitureArt(item) {
-    if (item.kind === 'easel' && state && state.easelPainting) {
-      return '<span class="furniture-art art-easel" aria-hidden="true"><i class="art-board has-painting"><img class="art-painting" src="' + escapeHtml(state.easelPainting) + '" alt=""></i></span>';
-    }
-    return furnitureIllustrations[item.kind] || escapeHtml(item.emoji || '');
+    return furnitureThumbHtml(item, 'shop-thumb');
   }
 
   function updateEaselArt() {
-    var imgSrc = state && state.easelPainting;
-    $$('.art-easel .art-board').forEach(function (board) {
-      if (imgSrc) {
-        board.classList.add('has-painting');
-        var img = board.querySelector('.art-painting');
-        if (!img) {
-          img = document.createElement('img');
-          img.className = 'art-painting';
-          img.alt = '';
-          board.appendChild(img);
-        }
-        if (img.getAttribute('src') !== imgSrc) img.setAttribute('src', imgSrc);
-      } else {
-        board.classList.remove('has-painting');
-        board.innerHTML = '';
-      }
-    });
+    if (KAIRO) KAIRO.syncEaselOverlay(state);
   }
 
   function furnitureLabel(item) {
     return item.emoji ? item.emoji + ' ' + item.name : item.name;
   }
 
-  function roomDimensions() {
-    var room = byId('room');
-    return { width: room.clientWidth || 360, height: room.clientHeight || 280 };
+  function currentPlacedInRoom() {
+    var current = state.currentRoom || 'main';
+    return (state.placed || []).filter(function (p) { return (p.room || 'main') === current; });
   }
 
-  function furnitureSize(item, room) {
-    var width = Math.round(Math.min(room.width, room.height * 1.45) * item.size / 100);
-    var ratio = item.kind === 'rug' ? .36 : item.heightRatio || 1;
-    return { width: width, height: Math.round(width * ratio) };
+  function placementZoneLabel(item) {
+    if (item.placement === 'wall') return '墙面';
+    if (item.placement === 'surface') return '桌面';
+    return '地面';
   }
 
-  function furnitureLayer(item, pos) {
-    if (item.kind === 'rug') return 2;
-    return item.zone === 'wall' ? 1 : 10 + Math.round(pos.y);
+  function onDeskClick(deskEl) {
+    speak('desk');
+    showItemBubble(deskEl, { en: 'study desk', zh: '书桌' });
+    sfxPop();
+  }
+
+  function onItemKeyDown(e, el, placed) {
+    if (pendingPlace || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    selectPlaced(placed, el);
+    playItemEffect(placed, el);
   }
 
   function renderRoom() {
-    var wrap = byId('roomItems');
-    if (!wrap) return;
-    wrap.innerHTML = '';
-    var current = state.currentRoom || 'main';
-    var room = roomDimensions();
-    state.placed.forEach(function (p) {
-      if ((p.room || 'main') !== current) return;
-      var item = furnMap[p.item];
-      if (!item) return;
-      var el = document.createElement('div');
-      el.className = 'room-item' + (item.kind === 'rug' ? ' is-rug' : '');
-      el.dataset.item = p.item;
-      var size = furnitureSize(item, room);
-      var pos = clampPos(item, p.x, p.y, room, size);
-      el.style.left = pos.x + '%';
-      el.style.top = pos.y + '%';
-      el.style.zIndex = String(furnitureLayer(item, pos));
-      el.style.width = size.width + 'px';
-      el.style.height = size.height + 'px';
-      el.style.fontSize = size.width + 'px';
-      if (item.kind !== 'rug') el.innerHTML = furnitureArt(item);
-      el.classList.toggle('item-active', p.active === true);
-      el.setAttribute('role', 'button');
-      el.tabIndex = 0;
-      el.setAttribute('aria-label', item.name + (item.kind === 'easel' ? '，打开画纸' : ''));
-      el.addEventListener('pointerdown', function (e) { onItemPointerDown(e, el, p); });
-      el.addEventListener('keydown', function (e) {
-        if (pendingPlace || e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
-        e.preventDefault();
-        e.stopPropagation();
-        selectPlaced(p, el);
-        playItemEffect(p, el);
-      });
-      wrap.appendChild(el);
-      if (selectedPlaced && selectedPlaced.item === p.item) el.classList.add('selected');
+    var stageEl = byId('roomStage');
+    var itemsEl = byId('roomItems');
+    if (!stageEl || !itemsEl || !KAIRO) return;
+    KAIRO.renderRoom({
+      stageEl: stageEl,
+      itemsEl: itemsEl,
+      state: state,
+      furnMap: furnMap,
+      selectedId: selectedPlaced ? selectedPlaced.item : null,
+      onItemPointerDown: onItemPointerDown,
+      onItemKeyDown: onItemKeyDown,
+      onDeskClick: onDeskClick,
+      speak: speak
     });
-  }
-
-  function clampPos(item, x, y, room, size) {
-    var horizontal = size.width / room.width * 50 + 1;
-    var vertical = size.height / room.height * 50 + 1;
-    var floor = item.zone === 'floor';
-    return {
-      x: clamp(x, horizontal, 100 - horizontal),
-      y: clamp(y, floor ? 66 : Math.max(14, vertical), floor ? Math.min(92, 100 - vertical) : Math.min(52, 64 - vertical))
-    };
+    if (actorsCtrl) actorsCtrl.refresh();
   }
 
   function onItemPointerDown(e, el, placed) {
@@ -1186,12 +1219,15 @@
     e.stopPropagation();
     if (pendingPlace) return;
     var startX = e.clientX, startY = e.clientY;
-    var rect = byId('room').getBoundingClientRect();
+    var stage = byId('roomStage');
+    var rect = stage.getBoundingClientRect();
+    var sw = rect.width || 640;
+    var sh = rect.height || 320;
     var item = furnMap[placed.item];
-    var room = roomDimensions();
-    var size = furnitureSize(item, room);
-    var initial = clampPos(item, placed.x, placed.y, room, size);
+    if (!item || !KAIRO) return;
+    var initial = KAIRO.resolvePlacedFreePos(placed, item, currentPlacedInRoom());
     var moved = false;
+    var lastPos = initial;
 
     try { el.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
 
@@ -1205,11 +1241,11 @@
         clearSelection();
       }
       if (!moved) return;
-      var pos = clampPos(item, initial.x + dx / rect.width * 100, initial.y + dy / rect.height * 100, room, size);
-      placed.x = pos.x;
-      placed.y = pos.y;
-      el.style.left = pos.x + '%';
-      el.style.top = pos.y + '%';
+      var fx = initial.fx + dx / sw;
+      var fy = initial.fy + dy / sh;
+      lastPos = KAIRO.clampFreePos(item, fx, fy);
+      el.style.left = (lastPos.fx * 100) + '%';
+      el.style.top = (lastPos.fy * 100) + '%';
       el.style.zIndex = '999';
     }
 
@@ -1220,8 +1256,18 @@
       el.removeEventListener('pointercancel', up);
       el.classList.remove('dragging');
       if (moved) {
-        el.style.zIndex = String(furnitureLayer(item, placed));
+        placed.fx = lastPos.fx;
+        placed.fy = lastPos.fy;
+        delete placed.gx;
+        delete placed.gy;
+        delete placed.side;
+        delete placed.t;
+        delete placed.heightRatio;
+        delete placed.slotId;
+        delete placed.placement;
         save();
+        renderRoom();
+        sfxPop();
         dismissHint();
       } else if (ev.type === 'pointerup') {
         selectPlaced(placed, el);
@@ -1257,30 +1303,42 @@
     clearSelection();
     save();
     renderRoom();
+    renderBottomShop();
     sfxPop();
     toast(name + ' 收进仓库啦');
   }
 
-  function placeItem(itemId, x, y) {
+  function placeItem(itemId, px, py) {
     var item = furnMap[itemId];
-    if (!item) return;
-    var room = roomDimensions();
-    var pos = clampPos(item, x, y, room, furnitureSize(item, room));
+    if (!item || !KAIRO) return false;
+    var stage = byId('roomStage');
+    var sw = stage.clientWidth || 640;
+    var sh = stage.clientHeight || 320;
+    var pos = KAIRO.clampFreePos(item, px / sw, py / sh);
     var existing = state.placed.filter(function (p) { return p.item === itemId; })[0];
     if (existing) {
-      existing.x = pos.x;
-      existing.y = pos.y;
       existing.room = state.currentRoom;
+      existing.fx = pos.fx;
+      existing.fy = pos.fy;
+      delete existing.gx;
+      delete existing.gy;
+      delete existing.side;
+      delete existing.t;
+      delete existing.heightRatio;
+      delete existing.slotId;
+      delete existing.placement;
     } else {
-      state.placed.push({ item: itemId, x: pos.x, y: pos.y, room: state.currentRoom });
+      state.placed.push({ item: itemId, fx: pos.fx, fy: pos.fy, room: state.currentRoom });
     }
     pendingPlace = null;
     byId('room').classList.remove('placing');
     save();
     renderRoom();
+    renderBottomShop();
     sfxPop();
     dismissHint();
     toast('摆好啦');
+    return true;
   }
 
   function enterPlacement(itemId) {
@@ -1375,11 +1433,44 @@
     }
   }
 
-  /* ---------------- 家具店 ---------------- */
+  /* ---------------- 家具店 & 底部木架商店 ---------------- */
+  function renderBottomShop() {
+    var shelf = byId('bottomShopShelf');
+    if (!shelf) return;
+    var placedIds = state.placed.map(function (p) { return p.item; });
+    var items = FURNITURE.filter(function (f) {
+      return bottomShopFilter === 'all' || f.placement === bottomShopFilter;
+    });
+    // 优先展示有像素精灵的家具与未解锁/可买家具，让木架一目了然
+    items.sort(function (a, b) {
+      var aHas = a.sprite ? 0 : 1;
+      var bHas = b.sprite ? 0 : 1;
+      if (aHas !== bHas) return aHas - bHas;
+      return a.price - b.price;
+    });
+    shelf.innerHTML = items.map(function (f) {
+      var owned = state.owned.indexOf(f.id) >= 0;
+      var placed = placedIds.indexOf(f.id) >= 0;
+      var locked = f.unlockOwned && state.owned.length < f.unlockOwned;
+      var priceHtml = locked
+        ? '<span class="shelf-card-price">🔒 ' + f.unlockOwned + '件</span>'
+        : owned
+          ? '<span class="shelf-card-price owned-tag">' + (placed ? '已摆好' : '去摆放') + '</span>'
+          : '<span class="shelf-card-price">' + COIN_ICON + ' ' + f.price + '</span>';
+      return '<button type="button" class="shelf-card' + (owned ? ' owned' : '') + (locked ? ' locked' : '') + '" data-shelf-buy="' + f.id + '">' +
+        '<div class="shelf-card-name">' + escapeHtml(f.name) + '</div>' +
+        furnitureThumbHtml(f, 'shelf-card-thumb') +
+        priceHtml +
+        '</button>';
+    }).join('');
+  }
+
   function renderShop() {
     var grid = byId('shopGrid');
     var placedIds = state.placed.map(function (p) { return p.item; });
-    var items = FURNITURE.filter(function (f) { return shopZone === 'all' || f.zone === shopZone; });
+    var items = FURNITURE.filter(function (f) {
+      return shopZone === 'all' || f.placement === shopZone || f.zone === shopZone;
+    });
     grid.innerHTML = items.map(function (f) {
       var owned = state.owned.indexOf(f.id) >= 0;
       var placed = placedIds.indexOf(f.id) >= 0;
@@ -1396,7 +1487,7 @@
         btn = '<button class="shop-btn" data-buy="' + f.id + '">买下</button>';
       }
       return '<div class="shop-card' + (owned ? ' owned' : '') + (locked ? ' locked' : '') + '">' +
-        '<span class="zone-tag">' + (f.zone === 'wall' ? '墙面' : '地面') + '</span>' +
+        '<span class="zone-tag">' + placementZoneLabel(f) + '</span>' +
         '<div class="shop-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
@@ -1426,7 +1517,7 @@
     toast('买到了 ' + furnitureLabel(item) + '！');
     renderShop();
     renderHome();
-    setTimeout(function () { enterPlacement(item.id); }, 520);
+    setTimeout(function () { enterPlacement(item.id); }, 420);
   }
 
   /* ---------------- 学习会话 ---------------- */
@@ -2119,7 +2210,7 @@
       var placed = placedIds.indexOf(id) >= 0;
       return '<div class="inventory-item' + (placed ? ' placed' : '') + '" data-inv="' + id + '">' +
         (placed ? '<span class="inv-check">✓</span>' : '') +
-        '<div class="inv-emoji">' + furnitureArt(f) + '</div>' +
+        furnitureThumbHtml(f, 'inv-thumb') +
         '<div class="inv-name">' + escapeHtml(f.name) + '</div>' +
         '</div>';
     }).join('');
@@ -2159,12 +2250,13 @@
         window.removeEventListener('pointercancel', up);
         el.style.opacity = '';
         if (ghost) ghost.remove();
-        var rect = byId('room').getBoundingClientRect();
+        var rect = byId('roomStage').getBoundingClientRect();
         var inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
         if (moved && inside) {
           closeSheet();
           showScreen('home');
-          placeItem(itemId, (ev.clientX - rect.left) / rect.width * 100, (ev.clientY - rect.top) / rect.height * 100);
+          var ok = placeItem(itemId, ev.clientX - rect.left, ev.clientY - rect.top);
+          if (!ok) enterPlacement(itemId);
         } else if (!moved) {
           enterPlacement(itemId);
         }
@@ -2387,6 +2479,9 @@
         byId('sky').className = 'sky ' + state.sky;
         updateClock();
         toast('备份恢复好啦');
+        if (isoMigrationNotice && byId('migrationBackdrop')) {
+          byId('migrationBackdrop').classList.remove('hidden');
+        }
       } catch (e) {
         toast('这个文件看起来不是小屋的备份');
       }
@@ -2475,6 +2570,32 @@
     sfxPop();
   }
 
+  function openAchievements() {
+    var wrap = byId('achieveSummary');
+    if (!wrap) return;
+    var cs = completionStats();
+    var mastered = 0;
+    allWords().forEach(function (w) {
+      var p = state.progress[w.id];
+      if (p && p.box >= 5) mastered++;
+    });
+    var badgeCount = 0;
+    Object.keys(state.world.chapterBadges || {}).forEach(function (k) {
+      (state.world.chapterBadges[k] || []).forEach(function (earned) {
+        if (earned) badgeCount++;
+      });
+    });
+    var pet = state.world.pet;
+    wrap.innerHTML =
+      '<div class="achieve-stat"><b>' + cs.owned + ' / ' + cs.total + '</b><span>收集家具</span></div>' +
+      '<div class="achieve-stat"><b>' + mastered + '</b><span>已掌握单词</span></div>' +
+      '<div class="achieve-stat"><b>' + (state.stats.correct || 0) + '</b><span>累计答对</span></div>' +
+      '<div class="achieve-stat"><b>' + badgeCount + '</b><span>章节纪念章</span></div>' +
+      '<div class="achieve-stat"><b>' + (state.stats.days || []).length + ' 天</b><span>学习天数</span></div>' +
+      '<div class="achieve-stat"><b>' + (pet ? (pet.bond + ' / ' + WORLD.maxPetBond) : '未领养') + '</b><span>宠物亲密度</span></div>';
+    byId('achievementsBackdrop').classList.remove('hidden');
+  }
+
   /* ---------------- 事件绑定 ---------------- */
   function bindStatic() {
     byId('btnSettings').addEventListener('click', function () {
@@ -2508,7 +2629,6 @@
       updatePetBondPace();
     }
     byId('btnPet').addEventListener('click', openPet);
-    byId('roomPet').addEventListener('click', openPet);
     byId('btnGarden').addEventListener('click', function () {
       renderGarden();
       showScreen('garden');
@@ -2518,6 +2638,26 @@
       renderChapterMap();
       showScreen('map');
     });
+    if (byId('btnAchievements')) {
+      byId('btnAchievements').addEventListener('click', openAchievements);
+    }
+    if (byId('btnAchievementsClose')) {
+      byId('btnAchievementsClose').addEventListener('click', function () {
+        byId('achievementsBackdrop').classList.add('hidden');
+      });
+    }
+    if (byId('achievementsBackdrop')) {
+      byId('achievementsBackdrop').addEventListener('click', function (e) {
+        if (e.target === byId('achievementsBackdrop')) byId('achievementsBackdrop').classList.add('hidden');
+      });
+    }
+    if (byId('btnMigrationOk')) {
+      byId('btnMigrationOk').addEventListener('click', function () {
+        byId('migrationBackdrop').classList.add('hidden');
+        isoMigrationNotice = false;
+        openSheet();
+      });
+    }
     byId('petChoices').addEventListener('click', function (e) {
       var button = e.target.closest('[data-adopt]');
       if (!button || state.world.pet) return;
@@ -2608,6 +2748,36 @@
       showScreen('shop');
     });
     byId('btnDecorate').addEventListener('click', openSheet);
+    if (byId('btnBag')) byId('btnBag').addEventListener('click', openSheet);
+    if (byId('btnExpandDock')) {
+      byId('btnExpandDock').addEventListener('click', function () {
+        var locked = null;
+        for (var i = 0; i < ROOMS.length; i++) {
+          if (ROOMS[i].cost > 0 && !state.rooms[ROOMS[i].id].unlocked) { locked = ROOMS[i]; break; }
+        }
+        if (locked) openExpand(locked.id);
+        else toast('全部 4 间小屋都扩建完成啦！');
+      });
+    }
+    if (byId('bottomShopFilters')) {
+      byId('bottomShopFilters').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-filter]');
+        if (!b) return;
+        bottomShopFilter = b.dataset.filter;
+        $$('.shelf-tab', byId('bottomShopFilters')).forEach(function (t) { t.classList.toggle('active', t === b); });
+        renderBottomShop();
+      });
+    }
+    if (byId('bottomShopShelf')) {
+      byId('bottomShopShelf').addEventListener('click', function (e) {
+        var card = e.target.closest('[data-shelf-buy]');
+        if (!card) return;
+        var item = furnMap[card.dataset.shelfBuy];
+        if (!item) return;
+        if (state.owned.indexOf(item.id) >= 0) enterPlacement(item.id);
+        else buyItem(item);
+      });
+    }
     byId('btnWordbook').addEventListener('click', function () {
       wordQuery = '';
       byId('wordSearch').value = '';
@@ -2689,7 +2859,7 @@
     byId('houseName').addEventListener('input', function (e) {
       var v = e.target.value.slice(0, 12);
       state.houseName = v.trim() || 'MY ROOM';
-      byId('doorSign').textContent = state.houseName;
+      syncDoorSign();
       save();
     });
 
@@ -2805,6 +2975,7 @@
     });
 
     var room = byId('room');
+    var stage = byId('roomStage');
     room.addEventListener('click', answerRoomMission, true);
     room.addEventListener('keydown', function (e) {
       if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('[role="button"]')) return;
@@ -2812,15 +2983,13 @@
       e.target.click();
     });
     room.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.room-item, #roomPet')) return;
+      if (e.target.closest('.room-item, #roomPet, .room-prop-desk')) return;
       if (e.target.closest('#window') || e.target.closest('#stringLights') ||
         e.target.closest('#wallClock') || e.target.closest('#door') ||
         e.target.closest('#lightSwitch') || e.target.closest('#roomToolbar')) return;
-      if (pendingPlace) {
-        var rect = room.getBoundingClientRect();
-        placeItem(pendingPlace,
-          (e.clientX - rect.left) / rect.width * 100,
-          (e.clientY - rect.top) / rect.height * 100);
+      if (pendingPlace && stage) {
+        var rect = stage.getBoundingClientRect();
+        placeItem(pendingPlace, e.clientX - rect.left, e.clientY - rect.top);
         return;
       }
       clearSelection();
@@ -2875,6 +3044,16 @@
     buildFurnMap();
     refreshWordMap();
     bindStatic();
+    if (KAIRO && byId('roomStage')) {
+      actorsCtrl = KAIRO.createActors({
+        stageEl: byId('roomStage'),
+        petEl: byId('roomPet'),
+        chatEl: byId('actorChat'),
+        getState: function () { return state; },
+        getFurnMap: function () { return furnMap; },
+        speak: speak
+      });
+    }
     renderThemeRows();
     applyTheme();
     applyLights();
@@ -2904,6 +3083,9 @@
     if (!state.onboarded) {
       renderThemeRows();
       byId('onboardBackdrop').classList.remove('hidden');
+    } else if (isoMigrationNotice && byId('migrationBackdrop')) {
+      save();
+      byId('migrationBackdrop').classList.remove('hidden');
     }
   }
 

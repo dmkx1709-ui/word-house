@@ -7,35 +7,55 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="单词小屋">
-<meta name="theme-color" content="#FFF8EC">
+<meta name="theme-color" content="#7B4A32">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<title>单词小屋</title>
+<title>单词小屋 · Kairosoft 试玩版</title>
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
 <div id="app">
-  <header class="topbar">
-    <div class="brand"><span class="brand-house">🏡</span><span>单词小屋</span><span class="version-tag">v26</span></div>
+  <header class="topbar kairo-topbar">
+    <div class="brand-plaque">
+      <div class="hero-avatar house-badge" aria-hidden="true">🏡</div>
+      <div class="brand-info">
+        <div class="brand-title-row">
+          <span class="brand-name">单词小屋</span>
+          <span class="version-tag">试玩v1</span>
+        </div>
+        <div class="top-progress" title="家具收集度">
+          <div class="top-bar"><i id="completionBar"></i></div>
+          <b id="completionText">3 / 46</b>
+        </div>
+      </div>
+    </div>
     <div class="top-actions">
-      <button class="brick-chip" id="brickChip" aria-label="金币数量"><span class="coin-icon" aria-hidden="true"></span><span id="brickCount">20</span></button>
-      <button class="icon-btn" id="btnSettings" aria-label="设置">⚙️</button>
+      <button class="brick-chip kairo-coin-pill" id="brickChip" aria-label="金币数量">
+        <span class="coin-icon" aria-hidden="true"></span>
+        <span id="brickCount">20</span>
+      </button>
+      <button class="icon-btn kairo-gear-btn" id="btnSettings" aria-label="设置">⚙️</button>
     </div>
   </header>
 
   <main id="main">
     <section class="screen active" id="screen-home">
-      <section class="mission-card" aria-label="画画">
-        <strong>小画架</strong>
-        <button class="btn soft" id="btnTryPainting" type="button">直接试画</button>
-      </section>
-      <div class="room-tabs" id="roomTabs"></div>
-      <nav class="home-actions world-links" aria-label="探索小屋周边">
-        <button class="btn" id="btnPet">🐾 宠物</button>
-        <button class="btn" id="btnGarden">🌱 花园</button>
-        <button class="btn" id="btnMap">🗺️ 学习地图</button>
-      </nav>
+      <div class="kairo-wood-header">
+        <div class="hanging-easel-bar" aria-label="画画">
+          <span class="easel-sign-label">🎨 小画架</span>
+          <button class="btn kairo-gold-btn" id="btnTryPainting" type="button">直接试画 →</button>
+        </div>
+
+        <nav class="hanging-plaques" aria-label="探索小屋周边">
+          <button class="wood-plaque" id="btnPet" type="button"><span>🐾</span><b>宠物</b></button>
+          <button class="wood-plaque" id="btnGarden" type="button"><span>🌱</span><b>花园</b></button>
+          <button class="wood-plaque" id="btnMap" type="button"><span>🗺️</span><b>学习地图</b></button>
+        </nav>
+
+        <div class="room-tabs" id="roomTabs"></div>
+      </div>
+
       <section class="mission-card hidden" id="roomMission" aria-label="英文小屋任务">
         <div class="mission-copy">
           <strong id="missionPrompt" lang="en"></strong>
@@ -47,88 +67,108 @@
           <button class="btn soft" id="btnMissionExit">退出</button>
         </div>
       </section>
-      <div class="room" id="room" data-theme="cream" data-sky="day">
-        <div class="wall"></div>
-        <div class="floor"></div>
-        <div class="baseboard"></div>
-        <div class="molding"></div>
-        <div class="sun-patch" id="sunPatch"></div>
 
-        <div class="window" id="window" role="button" tabindex="0" aria-label="点一下窗户，天空会变">
-          <div class="sky day" id="sky">
-            <div class="sun"></div>
-            <div class="cloud c1"></div>
-            <div class="cloud c2"></div>
-            <div class="stars"></div>
-            <div class="moon"></div>
+      <div class="kairo-stage-row">
+        <aside class="kairo-left-rail" aria-label="核心功能">
+          <button class="kairo-rail-card primary-rail" id="btnStart" type="button">
+            <span class="rail-icon">📖</span>
+            <span class="rail-title" id="startLabel">背单词</span>
+            <small class="rail-sub" id="startSub">新词 5 · 复习 0</small>
+          </button>
+          <button class="kairo-rail-card" id="btnMission" type="button">
+            <span class="rail-icon">📅</span>
+            <span class="rail-title">任务</span>
+            <small class="rail-sub" id="missionRailSub">3 枚金币</small>
+          </button>
+          <button class="kairo-rail-card" id="btnAchievements" type="button">
+            <span class="rail-icon">🏆</span>
+            <span class="rail-title">成就</span>
+            <small class="rail-sub" id="achieveRailSub">进度</small>
+          </button>
+          <button class="kairo-rail-card" id="btnShop" type="button">
+            <span class="rail-icon">🏪</span>
+            <span class="rail-title">商店</span>
+            <small class="rail-sub">全部家具</small>
+          </button>
+        </aside>
+
+        <div class="kairo-stage-wrap">
+          <div class="room" id="room" data-theme="cream" data-sky="day">
+            <div class="room-stage" id="roomStage">
+              <img class="room-backdrop" src="assets/room-2d-empty.jpg" alt="单词小屋" draggable="false">
+              <div class="room-theme-tint" aria-hidden="true"></div>
+              <div class="room-sky-tint" aria-hidden="true"></div>
+
+              <div class="window hotspot-window" id="window" role="button" tabindex="0" aria-label="点一下窗户，天空会变">
+                <div class="sky day" id="sky">
+                  <div class="sun"></div>
+                  <div class="stars"></div>
+                  <div class="moon"></div>
+                </div>
+              </div>
+
+              <div class="string-lights on" id="stringLights" role="button" tabindex="0" aria-label="开关串灯">
+                <div class="bulbs">
+                  <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+                </div>
+              </div>
+
+              <div class="wall-clock hotspot-clock" id="wallClock" role="button" tabindex="0" aria-label="现在几点">
+                <div class="hand hour" id="hourHand"></div>
+                <div class="hand minute" id="minuteHand"></div>
+                <div class="clock-dot"></div>
+              </div>
+
+              <div class="door hotspot-door" id="door" role="button" tabindex="0" aria-label="小屋的门"></div>
+              <div class="door-sign" id="doorSign">MY ROOM</div>
+
+              <div class="light-switch hotspot-switch" id="lightSwitch" role="button" tabindex="0" aria-label="开关房间的灯"><span></span></div>
+
+              <div class="room-items" id="roomItems"></div>
+
+              <button class="room-pet hidden" id="roomPet" type="button" aria-label="去看宠物"></button>
+
+              <div class="actor-chat hidden" id="actorChat" aria-live="polite"></div>
+            </div>
+
+            <div class="room-toolbar hidden" id="roomToolbar">
+              <span id="toolbarName">家具</span>
+              <button class="tool-btn" id="btnRemoveItem" type="button">收回</button>
+            </div>
+            <div class="room-hint" id="roomHint">点窗户换天空 · 点宠物/家具听英文 · 家具可自由拖动摆放</div>
           </div>
-          <div class="window-frame"></div>
         </div>
-        <div class="curtain left"></div>
-        <div class="curtain right"></div>
-        <div class="windowsill"></div>
-
-        <div class="string-lights on" id="stringLights" role="button" tabindex="0" aria-label="开关串灯">
-          <svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M-2 1.5 Q 12 10 26 3.5 T 52 3.5 T 78 3.5 T 102 1.5" fill="none" stroke="#7A5A44" stroke-width="0.45" opacity="0.7"/>
-          </svg>
-          <div class="bulbs">
-            <i style="--dy:4px;--d:0s"></i><i style="--dy:8px;--d:.4s"></i><i style="--dy:10px;--d:.8s"></i><i style="--dy:8px;--d:1.2s"></i>
-            <i style="--dy:4px;--d:.2s"></i><i style="--dy:1px;--d:.6s"></i><i style="--dy:4px;--d:1s"></i><i style="--dy:8px;--d:.3s"></i>
-            <i style="--dy:10px;--d:.7s"></i><i style="--dy:8px;--d:1.1s"></i><i style="--dy:4px;--d:.5s"></i><i style="--dy:1px;--d:.9s"></i>
-          </div>
-        </div>
-
-        <div class="wall-clock" id="wallClock" role="button" tabindex="0" aria-label="现在几点">
-          <div class="tick t12"></div><div class="tick t3"></div><div class="tick t6"></div><div class="tick t9"></div>
-          <div class="hand hour" id="hourHand"></div>
-          <div class="hand minute" id="minuteHand"></div>
-          <div class="clock-dot"></div>
-        </div>
-
-        <div class="door" id="door" role="button" tabindex="0" aria-label="小屋的门">
-          <div class="door-panel top"></div>
-          <div class="door-panel bottom"></div>
-          <div class="door-knob"></div>
-        </div>
-        <div class="door-sign" id="doorSign">MY ROOM</div>
-        <div class="door-mat"></div>
-
-        <div class="light-switch" id="lightSwitch" role="button" tabindex="0" aria-label="开关房间的灯"><span></span></div>
-        <div class="outlet" aria-hidden="true"></div>
-
-        <div class="room-items" id="roomItems"></div>
-        <button class="room-pet hidden" id="roomPet" type="button" aria-label="去看宠物"></button>
-
-        <div class="room-toolbar hidden" id="roomToolbar">
-          <span id="toolbarName">家具</span>
-          <button class="tool-btn" id="btnRemoveItem">收回</button>
-        </div>
-        <div class="room-hint" id="roomHint">点窗户换天空 · 点串灯开关灯 · 家具可以拖动</div>
       </div>
 
-      <div class="home-panel">
-        <div class="progress-row">
-          <div class="progress-label"><span>小屋完成度</span><b id="completionText">3 / 46</b></div>
-          <div class="bar"><i id="completionBar"></i></div>
-        </div>
+      <div class="kairo-status-strip">
         <div class="goal-line" id="goalLine">再答对 5 个词，就能买下 🛋️ 小沙发</div>
         <div class="energy-row">
           <span class="energy-pill">新词剩余 <b id="energyLeft">25</b><span class="muted">/<span id="energyLimit">25</span></span></span>
           <span class="round-pill">今日 <b id="roundsUsed">0</b><span class="muted">/<span id="roundsLimit">5</span> 轮</span></span>
+          <button class="btn soft mistake-btn hidden" id="btnMistakes" type="button">📕 错题复习 <b id="mistakeCount">0</b> 个</button>
         </div>
-        <button class="btn primary big" id="btnStart">
-          <span class="btn-main" id="startLabel">开始单词练习</span>
-          <small id="startSub">新词 5 · 复习 0</small>
-        </button>
-        <button class="btn soft" id="btnMission">英文小屋任务 · 3 枚金币</button>
-        <div class="home-actions three">
-          <button class="btn soft" id="btnShop"><span>🛋️</span>家具店</button>
-          <button class="btn soft" id="btnDecorate"><span>🪄</span>布置</button>
-          <button class="btn soft" id="btnWordbook"><span>📖</span>单词本</button>
-        </div>
-        <button class="btn soft mistake-btn hidden" id="btnMistakes">📕 错题复习 <b id="mistakeCount">0</b> 个</button>
       </div>
+
+      <section class="kairo-bottom-dock" aria-label="家具店与快捷操作">
+        <div class="shelf-head">
+          <div class="shelf-title">🛋️ 家具店 <small>(金币购买)</small></div>
+          <div class="shelf-filters" id="bottomShopFilters">
+            <button class="shelf-tab active" data-filter="all" type="button">全部</button>
+            <button class="shelf-tab" data-filter="floor" type="button">地面</button>
+            <button class="shelf-tab" data-filter="wall" type="button">墙面</button>
+            <button class="shelf-tab" data-filter="surface" type="button">桌面</button>
+          </div>
+        </div>
+        <div class="shelf-scroll" id="bottomShopShelf"></div>
+        <div class="dock-actions-row">
+          <button class="btn soft dock-wordbook-btn" id="btnWordbook" type="button"><span>📖</span> 单词本</button>
+          <div class="dock-three-cards">
+            <button class="kairo-dock-card" id="btnDecorate" type="button"><span>🔨</span><b>装修</b></button>
+            <button class="kairo-dock-card" id="btnBag" type="button"><span>🎒</span><b>物品</b></button>
+            <button class="kairo-dock-card" id="btnExpandDock" type="button"><span>📐</span><b>扩建</b></button>
+          </div>
+        </div>
+      </section>
     </section>
 
     <section class="screen" id="screen-pet">
@@ -258,12 +298,13 @@
       <div class="screen-head">
         <button class="icon-btn" data-back aria-label="返回">←</button>
         <h2>家具店</h2>
-        <div></div>
+        <div class="brick-chip small"><span class="coin-icon" aria-hidden="true"></span><span id="shopBricks">20</span></div>
       </div>
       <div class="filter-row" id="shopFilters">
         <button class="chip active" data-zone="all">全部</button>
-        <button class="chip" data-zone="wall">墙面</button>
         <button class="chip" data-zone="floor">地面</button>
+        <button class="chip" data-zone="wall">墙面</button>
+        <button class="chip" data-zone="surface">桌面</button>
       </div>
       <div class="shop-grid" id="shopGrid"></div>
       <div class="bottom-space"></div>
@@ -337,7 +378,7 @@
 
         <section class="card">
           <h3>当前房间的墙纸</h3>
-          <p class="muted">每个房间可以换不同的墙纸。</p>
+          <p class="muted">每个房间可以换不同的氛围色调。</p>
           <div class="theme-row" id="themeRow"></div>
         </section>
 
@@ -365,7 +406,7 @@
           <button class="btn danger" id="btnReset">重新开始</button>
         </section>
 
-        <p class="muted small-text">单词小屋 v26 · 给四年级的小朋友</p>
+        <p class="muted small-text">单词小屋 试玩v1 · 2.5D 像素小屋</p>
         <div class="bottom-space"></div>
       </div>
     </section>
@@ -385,10 +426,10 @@
   <div class="modal">
     <div class="onboard-emoji">🏡</div>
     <h2>欢迎来到单词小屋</h2>
-    <p>每答对一个单词，就赚到 <b>一枚金币</b>。<br>用金币买家具，把小屋变成你喜欢的样子。</p>
+    <p>每答对一个单词，就赚到 <b>一枚金币</b>。<br>用金币买像素家具，把 2.5D 小屋装扮成你喜欢的样子。</p>
     <p class="muted">每天最多 5 轮，新词数量可以在设置里调整。</p>
     <input class="text-input" id="houseNameInput" maxlength="12" placeholder="给小屋起个名字（MY ROOM）" autocomplete="off" spellcheck="false">
-    <p class="muted">先选一面墙纸吧：</p>
+    <p class="muted">先选一种小屋氛围吧：</p>
     <div class="theme-row" id="onboardThemes"></div>
     <button class="btn primary big" id="btnOnboardStart">开始我的小屋</button>
   </div>
@@ -401,6 +442,25 @@
     <p id="expandDesc">花 80 枚金币，多一间房，可以摆下更多家具。</p>
     <button class="btn primary big" id="btnExpand">花 80 枚金币扩建</button>
     <button class="btn soft" id="btnExpandCancel">再想想</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="migrationBackdrop">
+  <div class="modal">
+    <div class="onboard-emoji">✨</div>
+    <h2>小屋升级成 2.5D 像素风啦！</h2>
+    <p>你的金币、单词进度、宠物和画架作品都完整保留下来了。</p>
+    <p class="muted">原先摆在旧房间里的家具已经安全放回 <b>「🎒 物品 / 🔨 装修」</b> 仓库，快去自由摆放到 2.5D 立体木屋里吧！</p>
+    <button class="btn primary big" id="btnMigrationOk" type="button">太棒了，去看看</button>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="achievementsBackdrop">
+  <div class="modal">
+    <div class="onboard-emoji">🏆</div>
+    <h2>小屋成就榜</h2>
+    <div class="achieve-summary" id="achieveSummary"></div>
+    <button class="btn primary big" id="btnAchievementsClose" type="button">继续加油</button>
   </div>
 </div>
 
@@ -428,6 +488,7 @@
 <script src="js/nce-data.js"></script>
 <script src="js/world.js"></script>
 <script src="js/painting.js"></script>
+<script src="js/kairo-room.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
