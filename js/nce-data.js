@@ -10,14 +10,14 @@
   var raw = [
     { lesson: 1, words: [
       ['excuse', '原谅；打扰一下', '🙋‍♂️', 'Excuse me, is this your pen?'],
-      ['me', '我（放在动词后）', '🙋', 'Please help me.'],
+      ['me', '我（宾格）', '🙋', 'Please help me.'],
       ['yes', '是的', '✅', 'Yes, it is my book.'],
       ['is', '是（他/她/它）', '🔤', 'This is my cute cat.'],
       ['this', '这；这个', '👉', 'This is my room.'],
       ['your', '你的；你们的', '🫵', 'Is this your bag?'],
       ['handbag', '手提包', '👜', 'My mum has a red handbag.'],
       ['pardon', '请再说一遍', '👂', 'Pardon? Can you say it again?'],
-      ['it', '它', '📦', 'It is a sunny day.'],
+      ['it', '它', '📦', 'Look at my cat. It is cute.'],
       ['thank you', '感谢你（们）', '💐', 'Thank you for your help!'],
       ['very much', '非常地', '❤️', 'I like reading very much.']
     ]},

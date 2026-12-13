@@ -10,7 +10,10 @@
   var WORDS = BOOKS.reduce(function (words, book) { return words.concat(book.words); }, []);
   var FURNITURE = D.furniture;
   var THEMES = D.themes;
-  var KEY = 'wordhouse.save.v1';
+  var fullCoins = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) &&
+    new URLSearchParams(location.search).get('coins') === 'full';
+  var PLAY_BALANCE = 99999;
+  var KEY = fullCoins ? 'wordhouse.play.full.v1' : 'wordhouse.save.v1';
   var COIN_ICON = '<span class="coin-icon" aria-hidden="true"></span>';
   var INTERVALS = [
     10 * 60 * 1000,
@@ -244,13 +247,23 @@
     try {
       var raw = localStorage.getItem(KEY);
       if (!raw) return defaultState();
-      return normalizeState(JSON.parse(raw));
+      var previous = JSON.parse(raw);
+      if (!previous || typeof previous !== 'object' || Array.isArray(previous) ||
+          !previous.progress || typeof previous.progress !== 'object') return null;
+      var upgraded = normalizeState(previous);
+      if (!fullCoins && (Number(previous.v) || 0) < 5) {
+        var backupKey = KEY + '.before-v29';
+        if (localStorage.getItem(backupKey) !== raw) localStorage.setItem(backupKey, raw);
+      }
+      return upgraded;
     } catch (e) {
-      return defaultState();
+      // A storage error must never turn an existing save into a new game.
+      return null;
     }
   }
 
   function save() {
+    if (fullCoins) state.bricks = PLAY_BALANCE;
     try {
       localStorage.setItem(KEY, JSON.stringify(state));
       return true;
@@ -423,6 +436,7 @@
   /* ---------------- 屏幕与提示 ---------------- */
   function showScreen(name) {
     if (name !== 'home') {
+      cancelPlacement();
       if (roomMission) closeRoomMission();
       clearSelection();
     }
@@ -463,6 +477,7 @@
 
   function applyTheme() {
     var room = byId('room');
+    room.dataset.room = state.currentRoom;
     room.dataset.theme = currentRoomTheme();
     refreshThemeSwatches();
   }
@@ -528,8 +543,7 @@
     if (!rs || !rs.unlocked) { openExpand(id); return; }
     if (state.currentRoom === id) return;
     state.currentRoom = id;
-    pendingPlace = null;
-    byId('room').classList.remove('placing');
+    cancelPlacement();
     clearSelection();
     closeSheet();
     save();
@@ -549,9 +563,10 @@
     var enough = state.bricks >= conf.cost;
     byId('expandEmoji').textContent = conf.emoji;
     byId('expandTitle').textContent = '扩建「' + conf.name + '」';
-    byId('expandDesc').textContent = enough
+    var detail = { living:'壁炉旁有双人沙发。', study:'靠墙的书架和写字台等你来读书。', attic:'斜屋顶下藏着旅行箱和小熊。' };
+    byId('expandDesc').textContent = detail[id] + (enough
       ? '花 ' + conf.cost + ' 枚金币，多一间' + conf.name + '，可以摆下更多家具。'
-      : '需要 ' + conf.cost + ' 枚金币，还差 ' + (conf.cost - state.bricks) + ' 枚。再背几个词吧。';
+      : '需要 ' + conf.cost + ' 枚金币，还差 ' + (conf.cost - state.bricks) + ' 枚。再背几个词吧。');
     var btn = byId('btnExpand');
     btn.textContent = enough ? '花 ' + conf.cost + ' 枚金币扩建' : '还差 ' + (conf.cost - state.bricks) + ' 枚金币';
     btn.disabled = !enough;
@@ -576,9 +591,7 @@
       save();
     }
     closeExpand();
-    state.currentRoom = id;
-    save();
-    renderHome();
+    switchRoom(id);
     sfxPop();
     confetti(60);
     toast('新房间「' + conf.name + '」打开啦！');
@@ -667,6 +680,11 @@
     byId('roundsLimit').textContent = MAX_ROUNDS;
     renderMissionButton();
 
+    renderGoal();
+    renderStartButton(prev);
+  }
+
+  function renderGoal() {
     var roomCount = state.placed.filter(function (p) {
       return (p.room || 'main') === state.currentRoom;
     }).length;
@@ -691,6 +709,9 @@
       goal.textContent = '再答对 ' + (next.price - state.bricks) + ' 个词，就能买下 ' + furnitureLabel(next);
     }
 
+  }
+
+  function renderStartButton(prev) {
     var label = byId('startLabel');
     var sub = byId('startSub');
     var startBtn = byId('btnStart');
@@ -732,12 +753,12 @@
 
   function beginRoomMission() {
     if (roomMission || state.stats.roomMissionDay === todayKey()) return;
-    pendingPlace = null;
-    byId('room').classList.remove('placing');
+    cancelPlacement();
     clearSelection();
     roomMission = ROOM_MISSIONS[state.stats.roomMissionsDone % ROOM_MISSIONS.length];
     byId('missionPrompt').textContent = roomMission.prompt;
     byId('missionStatus').textContent = '读读英文，再点屋里的物品。';
+    byId('room').classList.add('finding');
     byId('roomMission').classList.remove('hidden');
     renderMissionButton();
     byId('btnMissionSpeak').focus();
@@ -745,6 +766,7 @@
 
   function closeRoomMission() {
     roomMission = null;
+    byId('room').classList.remove('finding');
     byId('roomMission').classList.add('hidden');
     renderMissionButton();
   }
@@ -767,6 +789,7 @@
       state.bricks += MISSION_REWARD;
       save();
       updateBricks();
+      renderGoal();
       flyBrick(target);
       sfxCorrect();
       toast('找到啦！获得 ' + MISSION_REWARD + ' 枚金币');
@@ -1151,7 +1174,7 @@
     toast('获得「' + chapter.name + '」纪念章和 ' + CHAPTER_REWARD + ' 枚金币');
   }
 
-  /* ---------------- 房间里的家具 (2.5D Kairosoft) ---------------- */
+  /* ---------------- 房间里的家具 (2D) ---------------- */
   function furnitureThumbHtml(item, className) {
     if (item.sprite) {
       return '<div class="' + (className || 'shop-thumb') + '"><img src="' + escapeHtml(item.sprite) + '" alt="" draggable="false"></div>';
@@ -1182,9 +1205,10 @@
     return '地面';
   }
 
-  function onDeskClick(deskEl) {
-    speak('desk');
-    showItemBubble(deskEl, { en: 'study desk', zh: '书桌' });
+  function onDeskClick(deskEl, fixture) {
+    if (actorsCtrl && actorsCtrl.visit) actorsCtrl.visit('desk');
+    speak(fixture.en);
+    showItemBubble(deskEl, fixture);
     sfxPop();
   }
 
@@ -1237,13 +1261,14 @@
       var dy = ev.clientY - startY;
       if (!moved && Math.abs(dx) + Math.abs(dy) > 7) {
         moved = true;
+        if (actorsCtrl) actorsCtrl.releaseFurniture(placed.item);
         el.classList.add('dragging');
         clearSelection();
       }
       if (!moved) return;
       var fx = initial.fx + dx / sw;
       var fy = initial.fy + dy / sh;
-      lastPos = KAIRO.clampFreePos(item, fx, fy);
+      lastPos = KAIRO.findLanding(item, fx, fy, state.placed, furnMap, sw, sh, state.currentRoom) || initial;
       el.style.left = (lastPos.fx * 100) + '%';
       el.style.top = (lastPos.fy * 100) + '%';
       el.style.zIndex = '999';
@@ -1255,7 +1280,12 @@
       el.removeEventListener('pointerup', up);
       el.removeEventListener('pointercancel', up);
       el.classList.remove('dragging');
+      if (ev.type === 'pointercancel') {
+        renderRoom();
+        return;
+      }
       if (moved) {
+        setSupport(placed, lastPos);
         placed.fx = lastPos.fx;
         placed.fy = lastPos.fy;
         delete placed.gx;
@@ -1299,7 +1329,8 @@
     if (!selectedPlaced) return;
     var name = (furnMap[selectedPlaced.item] || {}).name || '家具';
     var target = selectedPlaced.item;
-    state.placed = state.placed.filter(function (p) { return p.item !== target; });
+    if (actorsCtrl) actorsCtrl.releaseFurniture(target);
+    state.placed = state.placed.filter(function (p) { return p.item !== target && p.support !== target; });
     clearSelection();
     save();
     renderRoom();
@@ -1308,14 +1339,28 @@
     toast(name + ' 收进仓库啦');
   }
 
+  function setSupport(entry, pos) {
+    if (pos.support) entry.support = pos.support;
+    else delete entry.support;
+    if (furnMap[entry.item].providesSurface) {
+      state.placed.forEach(function (p) {
+        if (p.support === entry.item) p.room = entry.room;
+      });
+    }
+  }
+
   function placeItem(itemId, px, py) {
     var item = furnMap[itemId];
     if (!item || !KAIRO) return false;
     var stage = byId('roomStage');
     var sw = stage.clientWidth || 640;
     var sh = stage.clientHeight || 320;
-    var pos = KAIRO.clampFreePos(item, px / sw, py / sh);
-    var existing = state.placed.filter(function (p) { return p.item === itemId; })[0];
+    var pos = KAIRO.findLanding(item, px / sw, py / sh, state.placed, furnMap, sw, sh, state.currentRoom);
+    if (!pos) {
+      toast('这里放不下啦，先收回一些家具吧');
+      return false;
+    }
+    var existing = state.placed.find(function (p) { return p.item === itemId; });
     if (existing) {
       existing.room = state.currentRoom;
       existing.fx = pos.fx;
@@ -1328,10 +1373,12 @@
       delete existing.slotId;
       delete existing.placement;
     } else {
-      state.placed.push({ item: itemId, fx: pos.fx, fy: pos.fy, room: state.currentRoom });
+      existing = { item: itemId, fx: pos.fx, fy: pos.fy, room: state.currentRoom };
+      state.placed.push(existing);
     }
-    pendingPlace = null;
-    byId('room').classList.remove('placing');
+    if (actorsCtrl) actorsCtrl.releaseFurniture(itemId);
+    setSupport(existing, pos);
+    cancelPlacement();
     save();
     renderRoom();
     renderBottomShop();
@@ -1341,16 +1388,50 @@
     return true;
   }
 
+  function cancelPlacement() {
+    pendingPlace = null;
+    byId('room').classList.remove('placing', 'placing-wall');
+    byId('placeGuide').hidden = true;
+    byId('placeGhost').hidden = true; byId('placeGhost').innerHTML = '';
+  }
+
+  function previewPlacement(x, y) {
+    var item = furnMap[pendingPlace];
+    if (!item) return;
+    var stage = byId('roomStage'), w = stage.clientWidth, h = stage.clientHeight;
+    if (!w || !h) return;
+    var ghost = byId('placeGhost');
+    var pos = KAIRO.findLanding(item, x / w, y / h, state.placed, furnMap, w, h, state.currentRoom);
+    ghost.hidden = !pos;
+    if (!pos) return;
+    var box = KAIRO.itemRenderBox(item, w, h);
+    ghost.style.width = box.width + 'px';
+    ghost.style.height = box.height + 'px';
+    ghost.style.left = pos.fx * 100 + '%';
+    ghost.style.top = pos.fy * 100 + '%';
+    ghost.style.transform = item.isRug || item.placement === 'wall' ?
+      'translate(-50%, -50%)' : 'translate(-50%, -88%)';
+  }
+
   function enterPlacement(itemId) {
     var item = furnMap[itemId];
     if (!item) return;
+    if (roomMission) closeRoomMission();
     pendingPlace = itemId;
     clearSelection();
     closeSheet();
     showScreen('home');
     renderHome();
     byId('room').classList.add('placing');
-    toast('点一下房间里的位置，把' + item.name + '放好');
+    var wall = item.placement === 'wall';
+    byId('room').classList.toggle('placing-wall', wall);
+    byId('placeGuide').hidden = false;
+    var source = itemRoom(itemId);
+    var passenger = state.placed.find(function (p) { return p.support === itemId; });
+    byId('placeLabel').textContent = (source && source.id !== state.currentRoom ? '从' + source.name + '搬来' : '') + item.name + (passenger ? ' · 连同' + furnMap[passenger.item].name : wall ? ' · 点墙面挂好' : item.fitsOn ? ' · 点电视柜或地板' : item.placement === 'surface' ? ' · 点桌面或地板' : ' · 点地板摆好');
+    byId('placeGhost').innerHTML = KAIRO.renderSpriteHtml(item, state);
+    var stage = byId('roomStage');
+    previewPlacement(stage.clientWidth * .55, stage.clientHeight * (wall ? .34 : .78));
   }
 
   function playItemEffect(placed, el) {
@@ -1358,6 +1439,7 @@
     var item = furnMap[itemId];
     if (!item) return;
     speak(item.en);
+    if (actorsCtrl && actorsCtrl.visit) actorsCtrl.visit(placed.item);
     if (item.kind === 'easel') {
       painter.open(state.easelPainting);
       return;
@@ -1371,7 +1453,9 @@
     el.classList.add('bounce');
     setTimeout(function () { el.classList.remove('bounce'); }, 520);
 
-    if (item.kind === 'table' || item.kind === 'fan') {
+    if (item.kind === 'table' && el.classList.contains('occupied')) {
+      toast('桌上有摆件，挪开后可以放茶杯');
+    } else if (item.kind === 'table' || item.kind === 'fan' || itemId === 'f_home_tv') {
       placed.active = !placed.active;
       el.classList.toggle('item-active', placed.active);
       save();
@@ -1383,14 +1467,14 @@
       el.classList.add('wiggle');
       setTimeout(function () { el.classList.remove('wiggle'); }, 580);
       sfxPop();
-    } else if (itemId === 'f_piano') {
+    } else if (itemId === 'f_piano' || itemId === 'f_cozy_violin' || itemId === 'f_guitar') {
       playMelody([523, 659, 784, 1047]);
-    } else if (itemId === 'f_musicbox' || itemId === 'f_record') {
+    } else if (itemId === 'f_musicbox' || itemId === 'f_record' || itemId === 'f_cozy_drums' || itemId === 'f_home_radio' || itemId === 'f_home_speaker') {
       playMelody([784, 659, 523, 587, 659]);
-    } else if (itemId === 'f_lamp' || itemId === 'f_cloud' || itemId === 'f_nightlight' || itemId === 'f_stars' || itemId === 'f_moon') {
+    } else if (itemId === 'f_home_floorlamp' || itemId === 'f_lamp' || itemId === 'f_cloud' || itemId === 'f_nightlight' || itemId === 'f_stars' || itemId === 'f_moon') {
       el.classList.toggle('lit');
       sfxPop();
-    } else if (itemId === 'f_fish') {
+    } else if (itemId === 'f_fish' || itemId === 'f_home_bathtub' || itemId === 'f_home_washer') {
       hearts(el, '🫧');
       sfxPop();
     } else {
@@ -1434,28 +1518,37 @@
   }
 
   /* ---------------- 家具店 & 底部木架商店 ---------------- */
+  function itemRoom(id) {
+    var entry = state.placed.find(function (p) { return p.item === id; });
+    return entry && roomById(entry.room || 'main');
+  }
+
+  function department(f) {
+    if (f.department) return f.department;
+    var key = f.id.slice(2);
+    if (/^(bed|wardrobe|slippers|lamp|mirror|basket|nightlight)$/.test(key)) return 'bedroom';
+    if (/^(books|chair|bookshelf|map|shelf|telescope)$/.test(key)) return 'study';
+    if (/^(ball|bear|balloon|skate|musicbox|record|guitar|easel|rabbit|unicorn|piano|tent)$/.test(key)) return 'hobby';
+    if (/^(fan|sofa|table|rug|cushion|cat|fish|donut|umbrella)$/.test(key)) return 'living';
+    return 'decor';
+  }
+
   function renderBottomShop() {
     var shelf = byId('bottomShopShelf');
     if (!shelf) return;
-    var placedIds = state.placed.map(function (p) { return p.item; });
+
     var items = FURNITURE.filter(function (f) {
       return bottomShopFilter === 'all' || f.placement === bottomShopFilter;
     });
-    // 优先展示有像素精灵的家具与未解锁/可买家具，让木架一目了然
-    items.sort(function (a, b) {
-      var aHas = a.sprite ? 0 : 1;
-      var bHas = b.sprite ? 0 : 1;
-      if (aHas !== bHas) return aHas - bHas;
-      return a.price - b.price;
-    });
+    items.sort(function (a,b) { return a.price - b.price; });
     shelf.innerHTML = items.map(function (f) {
       var owned = state.owned.indexOf(f.id) >= 0;
-      var placed = placedIds.indexOf(f.id) >= 0;
+      var placed = itemRoom(f.id);
       var locked = f.unlockOwned && state.owned.length < f.unlockOwned;
       var priceHtml = locked
         ? '<span class="shelf-card-price">🔒 ' + f.unlockOwned + '件</span>'
         : owned
-          ? '<span class="shelf-card-price owned-tag">' + (placed ? '已摆好' : '去摆放') + '</span>'
+          ? '<span class="shelf-card-price owned-tag">' + (placed ? '在' + placed.name : '去摆放') + '</span>'
           : '<span class="shelf-card-price">' + COIN_ICON + ' ' + f.price + '</span>';
       return '<button type="button" class="shelf-card' + (owned ? ' owned' : '') + (locked ? ' locked' : '') + '" data-shelf-buy="' + f.id + '">' +
         '<div class="shelf-card-name">' + escapeHtml(f.name) + '</div>' +
@@ -1467,20 +1560,30 @@
 
   function renderShop() {
     var grid = byId('shopGrid');
-    var placedIds = state.placed.map(function (p) { return p.item; });
+    var category = byId('shopDepartment').value;
+    var mode = byId('shopMode').value;
+    var query = byId('shopSearch').value.trim().toLowerCase();
+
     var items = FURNITURE.filter(function (f) {
-      return shopZone === 'all' || f.placement === shopZone || f.zone === shopZone;
+      if (shopZone !== 'all' && f.placement !== shopZone) return false;
+      if (category && department(f) !== category) return false;
+      var owned = state.owned.indexOf(f.id) >= 0;
+      if (mode === 'owned' && !owned) return false;
+      if (mode === 'buy' && (owned || f.price > state.bricks || state.owned.length < (f.unlockOwned || 0))) return false;
+      return !query || [f.name, f.en, f.zh].join(' ').toLowerCase().includes(query);
     });
+    byId('shopCount').textContent = items.length + ' 件';
+    grid.scrollTop = 0;
     grid.innerHTML = items.map(function (f) {
       var owned = state.owned.indexOf(f.id) >= 0;
-      var placed = placedIds.indexOf(f.id) >= 0;
+      var placed = itemRoom(f.id);
       var locked = f.unlockOwned && state.owned.length < f.unlockOwned;
       var canBuy = !locked && !owned && state.bricks >= f.price;
       var btn;
       if (locked) {
         btn = '<button class="shop-btn" disabled>还差 ' + (f.unlockOwned - state.owned.length) + ' 件</button>';
       } else if (owned) {
-        btn = '<button class="shop-btn go" data-buy="' + f.id + '">' + (placed ? '调整位置' : '去摆放') + '</button>';
+        btn = '<button class="shop-btn go" data-buy="' + f.id + '">' + (placed ? (placed.id === state.currentRoom ? '调整位置' : '从' + placed.name + '搬来') : '去摆放') + '</button>';
       } else if (!canBuy) {
         btn = '<button class="shop-btn" disabled>金币不够</button>';
       } else {
@@ -1490,10 +1593,12 @@
         '<span class="zone-tag">' + placementZoneLabel(f) + '</span>' +
         '<div class="shop-emoji">' + furnitureArt(f) + '</div>' +
         '<div class="shop-name">' + escapeHtml(f.name) + '</div>' +
+        '<div class="shop-english" lang="en">' + escapeHtml(f.en) + '</div>' +
         '<div class="shop-desc">' + escapeHtml(f.desc) + '</div>' +
         '<div class="shop-meta"><span class="shop-price">' + COIN_ICON + ' ' + f.price + '</span>' + btn + '</div>' +
         '</div>';
     }).join('');
+    if (!items.length) grid.innerHTML = '<div class="shop-empty">没有符合条件的家具，试试清除筛选。</div>';
     if (byId('shopBricks')) byId('shopBricks').textContent = state.bricks;
   }
 
@@ -1516,8 +1621,7 @@
     confetti(46);
     toast('买到了 ' + furnitureLabel(item) + '！');
     renderShop();
-    renderHome();
-    setTimeout(function () { enterPlacement(item.id); }, 420);
+    enterPlacement(item.id);
   }
 
   /* ---------------- 学习会话 ---------------- */
@@ -1671,6 +1775,10 @@
     var items = shuffle(words).slice(0, 8).map(function (w) {
       return { word: w, isNew: false, taught: true, retries: 0 };
     });
+    startMistakePractice(items);
+  }
+
+  function startMistakePractice(items) {
     session = {
       queue: [],
       newItems: [],
@@ -1696,6 +1804,35 @@
     startQuiz();
   }
 
+  // 认识、测验和补答分别计数，进度只计算已完成的卡片。
+  function showLearnProgress(label, done, total) {
+    var fill = byId('learnBar');
+    var caption = byId('learnPhase');
+    if (!caption) {
+      caption = document.createElement('span');
+      caption.id = 'learnPhase';
+      fill.parentElement.before(caption);
+    }
+    caption.textContent = label + ' ' + done + '/' + total;
+    fill.style.width = Math.round(done / total * 100) + '%';
+  }
+
+  function showQuizProgress(done) {
+    if (session.idx < session.planned) {
+      showLearnProgress('测验', done, session.planned);
+    } else {
+      showLearnProgress('补答', done - session.planned, session.queue.length - session.planned);
+    }
+  }
+
+  function speakOnCard(item, delay) {
+    setTimeout(function () {
+      if (!session || session.locked) return;
+      var current = session.phase === 'learn' ? session.newItems[session.learnIdx] : session.queue[session.idx];
+      if (current === item) speak(item.word.en);
+    }, delay);
+  }
+
   function renderLearnCard() {
     if (!session || session.phase !== 'learn') return;
     if (session.learnIdx >= session.newItems.length) { startQuiz(); return; }
@@ -1710,7 +1847,7 @@
     session.locked = false;
     byId('feedbackBar').classList.add('hidden');
     byId('feedbackBar').innerHTML = '';
-    byId('learnBar').style.width = Math.round(n / total * 100) + '%';
+    showLearnProgress('认识', n - 1, total);
 
     byId('learnBody').innerHTML =
       '<div class="teach-card">' +
@@ -1739,7 +1876,7 @@
       else renderLearnCard();
     });
 
-    setTimeout(function () { speak(w.en); }, 260);
+    speakOnCard(item, 260);
     byId('learnBody').scrollTop = 0;
   }
 
@@ -1750,8 +1887,7 @@
     session.locked = false;
     byId('feedbackBar').classList.add('hidden');
     byId('feedbackBar').innerHTML = '';
-    var pct = Math.min(99, Math.round(session.correctCount / Math.max(1, session.planned) * 100));
-    byId('learnBar').style.width = pct + '%';
+    showQuizProgress(session.idx);
     renderQuestion(item);
     var body = byId('learnBody');
     body.scrollTop = 0;
@@ -1774,14 +1910,15 @@
       item.taught = true;
       renderQuestion(item);
     });
-    setTimeout(function () { speak(w.en); }, 260);
+    speakOnCard(item, 260);
   }
 
   function chooseType(item) {
     var w = item.word;
     var p = state.progress[w.id];
     var box = p ? p.box : 0;
-    if (item.isNew) return item.quizType || 'recognition';
+    if (item.quizType) return item.quizType;
+    if (item.isNew) return 'recognition';
     var spellable = /^[A-Za-z]+$/.test(w.en) && w.en.length >= 3 && w.en.length <= 10;
     if (box >= 2 && spellable && Math.random() < 0.6) return 'spelling';
     if (box >= 1 && Math.random() < 0.55) return 'listening';
@@ -1797,22 +1934,27 @@
       return word.lesson && w.lesson && Math.abs(w.lesson - word.lesson) <= 3 && (w.en.indexOf(' ') >= 0) === isPhrase;
     });
     var same = pool.filter(function (w) { return w.cat === word.cat; });
-    var seen = new Set([correct]);
+    // 从刚学过的词里选干扰项，避免听音题只有正确答案眼熟。
+    // 同形或同义的词无法区分，不能同时出现在一道题里。
+    function key(value) { return value.trim().toLowerCase(); }
+    var english = new Set([key(word.en)]);
+    var meanings = new Set([key(word.zh)]);
     var chosen = [];
-    function eligible(w) {
-      // 听音选义时，同形同音的另一个义项不能当干扰项，否则答案不唯一
-      if (type === 'listening' && w.en.toLowerCase() === word.en.toLowerCase()) return false;
-      return true;
-    }
     function addFrom(arr) {
       var list = shuffle(arr);
       for (var i = 0; i < list.length && chosen.length < 3; i++) {
-        if (!eligible(list[i])) continue;
-        var v = list[i][field];
-        if (!seen.has(v)) { seen.add(v); chosen.push(v); }
+        var candidate = list[i];
+        var en = key(candidate.en);
+        var zh = key(candidate.zh);
+        if (!en || !zh || english.has(en) || meanings.has(zh)) continue;
+        english.add(en);
+        meanings.add(zh);
+        chosen.push(candidate[field]);
       }
     }
-    addFrom(nearby);
+    addFrom(session.newItems.concat(session.reviewItems).map(function (item) { return item.word; }));
+    if (chosen.length < 3) addFrom(pool.filter(function (w) { return state.progress[w.id]; }));
+    if (chosen.length < 3) addFrom(nearby);
     if (chosen.length < 3) addFrom(same);
     if (chosen.length < 3) addFrom(pool);
     return shuffle([correct].concat(chosen));
@@ -1822,6 +1964,7 @@
     session.locked = false;
     var w = item.word;
     var type = chooseType(item);
+    item.quizType = type;
     if (type === 'spelling') renderSpelling(item);
     else if (type === 'listening') renderListening(item);
     else renderRecognition(item);
@@ -1861,7 +2004,7 @@
       '</div>';
     byId('btnReplay').addEventListener('click', function () { speak(w.en); });
     bindChoice(item);
-    setTimeout(function () { speak(w.en); }, 300);
+    speakOnCard(item, 300);
   }
 
   function bindChoice(item) {
@@ -1970,12 +2113,13 @@
 
     paintSlots();
     paintTiles();
-    setTimeout(function () { speak(w.en); }, 300);
+    speakOnCard(item, 300);
   }
 
   function commitAnswer(item, good, sourceEl) {
     if (!session || session.locked) return;
     session.locked = true;
+    showQuizProgress(session.idx + 1);
     if (!session.free) {
       ensureDay();
       if (!item.isNew && !item.retries && state.stats.reviewedWordsToday.indexOf(item.word.id) < 0) {
@@ -1985,7 +2129,7 @@
     }
     if (good) {
       session.correctCount++;
-      awardBrick(sourceEl);
+      item.earned = awardBrick(sourceEl);
       sfxCorrect();
       showFeedback(true, item, nextQuestion);
     } else {
@@ -1993,7 +2137,7 @@
       sfxWrong();
       item.retries = (item.retries || 0) + 1;
       if (item.retries <= 1) {
-        session.queue.push({ word: item.word, isNew: false, taught: true, retries: item.retries });
+        session.queue.push({ word: item.word, quizType: item.quizType, isNew: false, taught: true, retries: item.retries });
       }
       showFeedback(false, item, nextQuestion);
     }
@@ -2017,6 +2161,7 @@
     save();
     updateBricks();
     if (getBrick) flyBrick(sourceEl);
+    return getBrick;
   }
 
   function flyBrick(fromEl) {
@@ -2053,7 +2198,7 @@
     var exampleHtml = w.example ? '<div class="fb-example" lang="en">' + escapeHtml(w.example) + '</div>' : '';
     if (good) {
       bar.innerHTML = '<div class="fb-emoji">🎉</div>' +
-        '<div class="fb-text"><div class="fb-title">太棒了！+1 ' + COIN_ICON + '</div>' +
+        '<div class="fb-text"><div class="fb-title">太棒了！' + (item.earned ? '+1 ' + COIN_ICON : '今日错题金币已领完') + '</div>' +
         '<div class="fb-sub">' + escapeHtml(w.en) + ' · ' + escapeHtml(w.zh) + '</div>' + exampleHtml + '</div>' +
         '<button class="btn" id="fbNext">继续</button>';
     } else {
@@ -2080,11 +2225,9 @@
     }
     byId('fbNext').addEventListener('click', go);
     document.addEventListener('keydown', onKey);
-    if (good) {
-      setTimeout(function () { speak(w.en); }, 280);
-    } else {
-      setTimeout(function () { speak(w.en); }, 260);
-    }
+    setTimeout(function () {
+      if (!done && session && session.token === tok) speak(w.en);
+    }, 260);
   }
 
   function nextQuestion() {
@@ -2139,6 +2282,39 @@
     }
   }
 
+  function showRoundReview(round) {
+    // 每个首次答错的词只排入一次补答。保留原题型，专练时重新生成选项。
+    var missed = round.queue.slice(round.planned);
+    var first = round.planned - missed.length;
+    var labels = { listening: '听音', recognition: '认词', spelling: '拼写' };
+    var previous = byId('roundReview');
+    if (previous) previous.remove();
+    var review = document.createElement('div');
+    review.id = 'roundReview';
+    review.innerHTML = '<strong>首次答对 ' + first + '/' + round.planned + '（' +
+      Math.round(first / round.planned * 100) + '%）</strong> · 共作答 ' + round.queue.length + ' 次';
+    if (missed.length) {
+      var corrected = round.correctCount - first;
+      byId('summaryMsg').textContent = '补答时改对了 ' + corrected + ' 个词' +
+        (corrected === missed.length ? '，继续保持！' : '，还有 ' + (missed.length - corrected) + ' 个可以再练练。');
+      review.innerHTML += '<ul>' + missed.map(function (item) {
+        return '<li><span>' + labels[item.quizType] + '</span> <b lang="en">' + escapeHtml(item.word.en) +
+          '</b> · ' + escapeHtml(item.word.zh) + (item.retries > 1 ? ' · 再练练' : ' · 已改对') + '</li>';
+      }).join('') + '</ul>';
+      var practice = document.createElement('button');
+      practice.className = 'btn soft';
+      practice.textContent = '专练本轮错词（' + missed.length + '）';
+      practice.addEventListener('click', function () {
+        ensureDay();
+        startMistakePractice(shuffle(missed).map(function (item) {
+          return { word: item.word, quizType: item.quizType, isNew: false, taught: true, retries: 0 };
+        }));
+      });
+      review.appendChild(practice);
+    }
+    byId('summaryMsg').before(review);
+  }
+
   function finishSession() {
     if (!session) return;
     var s = session;
@@ -2160,7 +2336,7 @@
     if (s.mistake) {
       byId('summaryEmoji').textContent = '📕';
       byId('summaryTitle').textContent = '错题复习完成';
-      byId('summaryMsg').textContent = '这些坑补上了，明天再看看它们还记不记得。';
+      byId('summaryMsg').textContent = '本轮全部一次答对，继续保持！';
       byId('btnSummaryAgain').classList.add('hidden');
     } else {
       byId('summaryEmoji').textContent = s.correctCount > 0 ? '🎉' : '🌙';
@@ -2177,6 +2353,7 @@
       byId('btnSummaryAgain').classList.toggle('hidden', !again);
     }
 
+    showRoundReview(s);
     session = null;
     byId('feedbackBar').classList.add('hidden');
     showScreen('summary');
@@ -2203,13 +2380,13 @@
       grid.innerHTML = '<div class="inventory-empty">还没有家具，先去家具店看看吧。</div>';
       return;
     }
-    var placedIds = state.placed.map(function (p) { return p.item; });
+
     grid.innerHTML = state.owned.map(function (id) {
       var f = furnMap[id];
       if (!f) return '';
-      var placed = placedIds.indexOf(id) >= 0;
+      var placed = itemRoom(id);
       return '<div class="inventory-item' + (placed ? ' placed' : '') + '" data-inv="' + id + '">' +
-        (placed ? '<span class="inv-check">✓</span>' : '') +
+        (placed ? '<span class="inv-check">' + placed.name + '</span>' : '') +
         furnitureThumbHtml(f, 'inv-thumb') +
         '<div class="inv-name">' + escapeHtml(f.name) + '</div>' +
         '</div>';
@@ -2269,6 +2446,7 @@
   }
 
   function openSheet() {
+    cancelPlacement();
     renderInventory();
     byId('inventorySheet').classList.add('open');
     byId('sheetBackdrop').classList.remove('hidden');
@@ -2452,7 +2630,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'word-house-backup.json';
+    a.download = fullCoins ? 'word-house-play-backup.json' : 'word-house-backup.json';
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1200);
@@ -2748,7 +2926,6 @@
       showScreen('shop');
     });
     byId('btnDecorate').addEventListener('click', openSheet);
-    if (byId('btnBag')) byId('btnBag').addEventListener('click', openSheet);
     if (byId('btnExpandDock')) {
       byId('btnExpandDock').addEventListener('click', function () {
         var locked = null;
@@ -2764,6 +2941,7 @@
         var b = e.target.closest('[data-filter]');
         if (!b) return;
         bottomShopFilter = b.dataset.filter;
+        byId('bottomShopShelf').scrollLeft = 0;
         $$('.shelf-tab', byId('bottomShopFilters')).forEach(function (t) { t.classList.toggle('active', t === b); });
         renderBottomShop();
       });
@@ -2798,6 +2976,10 @@
     byId('btnSummaryHome').addEventListener('click', function () {
       showScreen('home');
       renderHome();
+      if (state.world.pet && actorsCtrl) {
+        actorsCtrl.showChat(byId('roomPet'), 'Welcome back!', '欢迎回来！');
+        hearts(byId('roomPet'), '❤️');
+      }
     });
     byId('btnSummaryAgain').addEventListener('click', beginSession);
 
@@ -2815,6 +2997,13 @@
       toast('先点窗户和串灯玩玩，再去家具店看看');
     });
 
+    byId('shopDepartment').addEventListener('change', renderShop);
+    byId('shopMode').addEventListener('change', renderShop);
+    byId('shopSearch').addEventListener('input', renderShop);
+    byId('shopClear').addEventListener('click', function () {
+      byId('shopSearch').value = byId('shopDepartment').value = byId('shopMode').value = '';
+      byId('shopFilters').querySelector('[data-zone="all"]').click();
+    });
     byId('shopFilters').addEventListener('click', function (e) {
       var b = e.target.closest('[data-zone]');
       if (!b) return;
@@ -2976,6 +3165,29 @@
 
     var room = byId('room');
     var stage = byId('roomStage');
+    byId('cancelPlace').addEventListener('click', cancelPlacement);
+    document.addEventListener('keydown', function (e) {
+      if (pendingPlace && e.key === 'Escape') cancelPlacement();
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!pendingPlace || !e.isPrimary) return;
+      var rect = stage.getBoundingClientRect();
+      previewPlacement(e.clientX - rect.left, e.clientY - rect.top);
+    });
+    stage.addEventListener('pointerdown', function (e) {
+      if (!pendingPlace || !e.isPrimary || e.button !== 0) return;
+      stage.setPointerCapture(e.pointerId);
+      var rect = stage.getBoundingClientRect();
+      previewPlacement(e.clientX - rect.left, e.clientY - rect.top);
+    });
+    stage.addEventListener('pointerup', function (e) {
+      if (!pendingPlace || !stage.hasPointerCapture(e.pointerId)) return;
+      var rect = stage.getBoundingClientRect();
+      if (e.clientX >= rect.left && e.clientX <= rect.right &&
+          e.clientY >= rect.top && e.clientY <= rect.bottom) {
+        placeItem(pendingPlace, e.clientX - rect.left, e.clientY - rect.top);
+      }
+    });
     room.addEventListener('click', answerRoomMission, true);
     room.addEventListener('keydown', function (e) {
       if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('[role="button"]')) return;
@@ -2987,11 +3199,7 @@
       if (e.target.closest('#window') || e.target.closest('#stringLights') ||
         e.target.closest('#wallClock') || e.target.closest('#door') ||
         e.target.closest('#lightSwitch') || e.target.closest('#roomToolbar')) return;
-      if (pendingPlace && stage) {
-        var rect = stage.getBoundingClientRect();
-        placeItem(pendingPlace, e.clientX - rect.left, e.clientY - rect.top);
-        return;
-      }
+      if (pendingPlace) return;
       clearSelection();
     });
 
@@ -3031,7 +3239,32 @@
 
   /* ---------------- 启动 ---------------- */
   function init() {
+    // A cached v2 document can load v3 scripts during a service worker update.
+    // Never normalize a save against a partially loaded furniture catalogue.
+    if (!byId('shopDepartment') || !FURNITURE.some(function (f) { return f.department === 'bath'; }) ||
+        !FURNITURE.some(function (f) { return f.department === 'study'; })) {
+      registerSW();
+      var url = new URL(location.href);
+      if (!url.searchParams.has('refreshShop')) {
+        url.searchParams.set('refreshShop', '3');
+        location.replace(url.href);
+      } else {
+        document.body.textContent = '家具清单未加载完整，存档已保留。请检查连接后刷新。';
+      }
+      return;
+    }
     state = loadState();
+    if (!state) {
+      document.body.textContent = '无法读取或备份原存档，游戏已暂停。请检查设备剩余空间和浏览器存储权限，再刷新页面。请勿清除网站数据。';
+      return;
+    }
+    if (fullCoins) {
+      state.bricks = PLAY_BALANCE;
+      state.onboarded = true;
+      document.title = '单词小屋 · 满金币试玩';
+      $('.version-tag').textContent = '满金币试玩';
+      byId('brickChip').title = '试玩金币自动补满，存档独立';
+    }
     painter = PAINTING.create(byId('paintDialog'), function (image) {
       state.easelPainting = image;
       var ok = save();

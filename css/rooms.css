@@ -1,0 +1,42 @@
+/* Each transparent 672 × 342 pixel layer shares the bedroom's window,
+   door and floor. Keep the sky, clock, switch and placement guides live. */
+.room[data-room="living"] { --architecture: url("../assets/rooms/living.png"); }
+.room[data-room="study"]  { --architecture: url("../assets/rooms/study.png"); }
+.room[data-room="attic"]  { --architecture: url("../assets/rooms/attic.png"); }
+
+.room:is([data-room="living"], [data-room="study"], [data-room="attic"]) .room-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--architecture) center / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  z-index: 1;
+  pointer-events: none;
+}
+.room[data-room="attic"] .room-theme-tint {
+  z-index: 2;
+  mix-blend-mode: soft-light;
+}
+.room[data-room="living"]:not(.placing) .room-stage::after {
+  content: "";
+  position: absolute;
+  inset: 41% 39% 28%;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 52%, #ffcf52a8, #ffae432c 42%, transparent 70%);
+  opacity: .6;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .room[data-room="living"]:not(.placing) .room-stage::after {
+    animation: hearthGlow 2.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes hearthGlow {
+  0%, 62% { opacity: .42; }
+  23%, 51%, 84% { opacity: .88; }
+  33%, 100% { opacity: .58; }
+}
+/* Sunset and moonlight stay behind curtains and blinds. */
+.room:is([data-room="living"], [data-room="study"], [data-room="attic"]) .hotspot-window {
+  z-index: 0;
+}
