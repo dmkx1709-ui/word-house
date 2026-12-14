@@ -1,0 +1,45 @@
+/* Keep controls clickable through older saves with overlapping furniture. */
+.room.finding :is(.room-items, .room-pet) { opacity: .24; }
+.room.finding .room-items > *, .room.finding .room-pet,
+.room.placing .room-stage * { pointer-events: none; }
+.room.placing .room-stage { touch-action: none; cursor: crosshair; }
+.room.placing .room-hint { display: none; }
+.room.placing .room-stage::after {
+  content: "";
+  position: absolute;
+  inset: 62% 2% 2%;
+  border: 2px dashed #e1ffbf;
+  background: #9dde771f;
+  pointer-events: none;
+  z-index: 20;
+}
+.room.placing-wall .room-stage::after { inset: 13% 2% 40%; }
+#placeGhost { pointer-events: none; position: absolute; z-index: 120; opacity: .78; filter: drop-shadow(0 0 3px #f4ffce); }
+#placeGuide:not([hidden]) {
+  position: absolute;
+  z-index: 160;
+  top: 3px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  background: #482b19;
+  color: #fff1ce;
+  padding: 3px 4px 3px 12px;
+  gap: 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.placing-wall #placeGuide { top: auto; bottom: 5px; }
+#cancelPlace { padding: 7px 12px; color: #532b1e; background: #ffe2af; border-radius: 6px; font: inherit; }
+.room-item:is(.is-wall, .is-rug).wiggle { animation-name: itemWiggle; }
+.room .room-theme-tint {
+  inset: 4.7% 2% 55%;
+  mix-blend-mode: multiply;
+  clip-path: polygon(0 0,100% 0,100% 100%,90.6% 100%,90.6% 38%,80.25% 38%,80.25% 100%,0 100%,0 15.6%,8.6% 15.6%,8.6% 91.3%,29.7% 91.3%,29.7% 15.6%,0 15.6%);
+}
+.room[data-theme="pink"] .room-theme-tint { background: #ff9cc5; opacity: .52; }
+.room[data-theme="mint"] .room-theme-tint { background: #74ffd9; opacity: .5; }
+#btnDecorate { min-width: 72px; }

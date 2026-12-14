@@ -1,0 +1,68 @@
+/* 按脚底定位，改变姿态时保持落脚点不动。 */
+.room .room-pet {
+  transform: translate(-50%, -100%);
+  transition: none;
+  z-index: 20;
+  overflow: visible;
+}
+.room .pet-sprite-flip {
+  position: relative;
+  transform-origin: center bottom;
+  transition: none;
+  pointer-events: none;
+}
+.room-pet .pet-sprite-flip canvas {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  left: -50%;
+  width: 200%;
+  height: 114.286%;
+  image-rendering: pixelated;
+}
+.room-pet .articulated canvas { display: block; }
+.room-pet .articulated img { visibility: hidden; }
+.room-pet[data-kind][data-activity="walk"] .kairo-pet-sprite,
+.room-pet[data-kind][data-activity="play"] .kairo-pet-sprite { animation: none; }
+.room-pet[data-activity="rest"] .pet-scarf { display: none; }
+.room[data-sky="night"] .pet-sprite-flip { filter: brightness(.77) saturate(.85); }
+.room[data-sky="sunset"] .pet-sprite-flip { filter: sepia(.13) brightness(.95); }
+.room .actor-chat { z-index: 150; animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .room-pet[data-activity="sniff"] img { animation: petInspect 1.24s ease-in-out 2; }
+  .room-pet[data-activity="dance"] img { animation: petGreet .48s ease-in-out 3; }
+  .room-pet[data-activity="sit"] img { animation: kairoBreathe 2.8s ease-in-out infinite; }
+  .room-pet[data-activity="rest"] img { animation: petCurl .38s ease-out, kairoBreathe 3s .38s infinite; }
+}
+@keyframes petInspect {
+  30%, 64% { transform: translateY(3%) scaleY(.91); }
+  46%, 85% { transform: translateY(-4%) scaleY(1.05); }
+}
+@keyframes petGreet {
+  20%, 84% { transform: scale(1.05, .92); }
+  52% { transform: translateY(-18%) rotate(5deg); }
+}
+@keyframes petCurl {
+  from { transform: scale(.88, 1.14); }
+  60% { transform: scale(1.03, .94); }
+}
+
+/* 坐姿按原图下颌定位，行走时由画布绘制。 */
+.has-scarf .pet-scarf { left: 36%; top: 46%; width: 43%; height: 9%; }
+.has-scarf[data-kind="dog"] .pet-scarf { left: 17%; top: 46%; width: 41%; transform: rotate(-12deg); }
+.has-scarf[data-kind="rabbit"] .pet-scarf { left: 15%; top: 61%; width: 36%; transform: rotate(-14deg); }
+.has-scarf img[src$="_walk.png"] + .pet-scarf,
+.has-scarf .pet-sprite-flip:not(.articulated):has(img[src$="_walk.png"]) .pet-scarf { left: 54%; top: 49%; width: 26%; }
+.has-scarf .articulated .pet-scarf,
+.has-scarf[data-activity="rest"] .pet-scarf { display: none; }
+
+.pet-scarf svg { display: none; }
+[data-kind="cat"].has-scarf .pet-scarf {
+  background: none; border: 0; transform: none;
+  left: 22%; top: 43%; width: 59%; height: auto;
+}
+[data-kind="cat"] .pet-scarf svg { display: block; width: 100%; }
+.pet-portrait[data-kind="cat"].has-scarf .pet-scarf { left: 31%; width: 41%; }
+[data-kind="cat"].has-scarf :has(> img[src$="cat_walk.png"]) > .pet-scarf {
+  left: 41.67%; top: 52.38%; width: 41.67%;
+}

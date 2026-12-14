@@ -1,0 +1,35 @@
+/* 分阶段进度不跨阶段补间，防止测验开始时仍显示上一阶段的进度。 */
+#learnBar { transition: none; }
+#learnPhase {
+  flex: none;
+  font-size: 14px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px #542b14;
+}
+#screen-summary { justify-content: flex-start; }
+#screen-summary .summary-wrap { flex: none; }
+#roundReview {
+  width: 100%;
+  color: #613b1d;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+#roundReview strong { color: #386125; }
+#roundReview ul {
+  margin: 10px 0;
+  padding: 4px 12px;
+  background: #fff9e9;
+  border: 1px solid #c39961;
+  border-radius: 8px;
+  text-align: left;
+  list-style: none;
+}
+#roundReview li { padding: 5px 0; }
+#roundReview li + li { border-top: 1px dashed #e2c89b; }
+#roundReview li span { color: #825223; font-size: 12px; }
+@media (max-height: 740px) {
+  #screen-summary .summary-emoji { font-size: 42px; }
+  #screen-summary .summary-card { padding: 14px; gap: 7px; }
+}
