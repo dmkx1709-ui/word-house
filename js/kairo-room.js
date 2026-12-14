@@ -118,10 +118,14 @@
    * 兼容早期 v5 预览版（含 gx/gy、side/t/heightRatio 或 slotId），映射回 2D 墙面/地板范围内
    */
   function resolvePlacedFreePos(entry, item, placedInRoom) {
+    if (entry && entry.support === 'desk' && item.placement === 'surface' &&
+        ['main','study'].includes(entry.room || 'main')) {
+      return tableTop({item:'desk', fx:DESK_POS.fx, fy:DESK_POS.fy, room:entry.room}, item, entry.offset);
+    }
     if (entry && entry.support && accepts(entry.support, item)) {
       var support = placedInRoom.find(function (p) { return p.item === entry.support; });
       if (support && Number.isFinite(support.fx) && Number.isFinite(support.fy)) {
-        return tableTop(support, item);
+        return tableTop(support, item, entry.offset);
       }
     }
     if (entry && Number.isFinite(entry.fx) && Number.isFinite(entry.fy)) {
@@ -204,9 +208,11 @@
       (item.placement === 'surface' || item.fitsOn === id);
   }
 
-  function tableTop(table, item) {
+  function tableTop(table, item, offset) {
     var objectH = itemRenderBox(item, 1344, 684).height;
-    return { fx: table.fx, fy: table.fy - tops[table.item] - .12 * objectH / 684, support: table.item };
+    var rise = table.item === 'desk' ? (table.room === 'study' ? .106 : .122) : tops[table.item];
+    offset = Number.isFinite(offset) ? clamp(offset,-.055,.055) : 0;
+    return { fx: table.fx + offset, fy: table.fy - rise - .12 * objectH / 684, support: table.item, offset: offset };
   }
 
   // Calculate forbidden anchor rectangles in stage coordinates. The nearest
@@ -220,14 +226,29 @@
     var box = itemRenderBox(item, width, height);
     var slot = null;
     if (item.placement === 'surface' || item.fitsOn) {
-      entries.forEach(function (table) {
-        if (!accepts(table.item, item) || entries.some(function (e) {
-          return e.support === table.item && e.item !== item.id;
-        })) return;
-        var pos = tableTop(table, item);
-        var dx = Math.abs(x - pos.fx), dy = Math.abs(y - pos.fy);
-        if (dx < .085 && dy < .105 && (!slot ||
-          Math.hypot(dx,dy) < Math.hypot(x-slot.fx,y-slot.fy))) slot = pos;
+      var tables = entries.filter(function (p) { return accepts(p.item,item); });
+      if (item.placement === 'surface' && (!roomId || roomId === 'main' || roomId === 'study')) {
+        tables.push({item:'desk',fx:DESK_POS.fx,fy:DESK_POS.fy,room:roomId});
+      }
+      tables.forEach(function (table) {
+        var center = tableTop(table,item);
+        if (Math.abs(x-center.fx) > .085 || Math.abs(y-center.fy) > .105) return;
+        var loads = entries.filter(function (p) { return p.support === table.item && p.item !== item.id; });
+        var span = table.item === 'desk' ? .075 : table.item === 'f_table' ? .064 : 0;
+        if (!span && loads.length) return;
+        var limit = Math.max(0,span - box.width / width / 2);
+        var offsets = [clamp(x-center.fx,-limit,limit),-limit,limit];
+        loads.forEach(function (p) {
+          var gap = (box.width + itemRenderBox(catalog[p.item],width,height).width) / (2*width) + .01;
+          offsets.push((p.offset || 0)-gap,(p.offset || 0)+gap);
+        });
+        offsets.forEach(function (offset) {
+          if (Math.abs(offset)>limit || loads.some(function (p) {
+            return Math.abs(offset-(p.offset || 0)) < (box.width + itemRenderBox(catalog[p.item],width,height).width)/(2*width) + .009;
+          })) return;
+          var pos = tableTop(table,item,offset);
+          if (!slot || Math.hypot(x-pos.fx,y-pos.fy) < Math.hypot(x-slot.fx,y-slot.fy)) slot = pos;
+        });
       });
     }
     var wall = item.placement === 'wall', flat = wall || item.isRug;
@@ -235,12 +256,14 @@
     var top = box.height / height * (flat ? .5 : .88);
     var bottom = box.height / height - top;
     if (item.providesSurface) {
-      var passenger = entries.find(function (p) { return p.support === item.id; });
+      entries.forEach(function (passenger) {
+      if (passenger.support !== item.id) return;
       if (passenger && catalog[passenger.item]) {
         var load = itemRenderBox(catalog[passenger.item],width,height);
         top = Math.max(top, tops[item.id] + load.height / height);
-        half = Math.max(half, load.width / width / 2);
+        half = Math.max(half, Math.abs(passenger.offset || 0) + load.width / width / 2);
       }
+      });
     }
     var xmin = Math.max(item.isRug ? .12 : .045, half + .025), xmax = 1 - xmin;
     if (slot && (slot.fx < xmin || slot.fx > xmax)) slot = null;
@@ -279,7 +302,8 @@
         avoid(.02,.13,.105,.40);
         avoid(.916,.13,.98,.40);
       }
-      obstacle(DESK_POS, deskRenderBox(width,height,roomId), false);
+      var onDesk = slot && slot.support === "desk";
+      if (!onDesk) obstacle(DESK_POS, deskRenderBox(width,height,roomId), false);
       var supportEntry;
       entries.forEach(function (entry) {
         if (slot && slot.support === entry.item) { supportEntry = entry; return; }
@@ -289,6 +313,7 @@
           itemRenderBox(other,width,height), other.placement === 'wall');
       });
       if (slot) return slot;
+      if (onDesk) obstacle(DESK_POS, deskRenderBox(width,height,roomId), false);
       if (supportEntry) obstacle(supportEntry, itemRenderBox(catalog[supportEntry.item],width,height), false);
     }
     var best = null, distance = Infinity;
@@ -459,6 +484,38 @@
 
   // 48 × 42 逻辑像素。腿根据实际位移迈步，着地期足端相对地面静止。
   // 左右多留 24 像素，供爪子、毛线球伸出；不扩大按钮命中范围。
+  // 同一份像素图用于坐姿、头像和运动时的肩部绘制。
+  var scarfRows = [
+    '....kk..............',
+    '...khrkk............',
+    '...khhrrkkk.......kk',
+    '..kkrrhhhrrkkkkkkkrk',
+    '.khrkddrrhhhhhhhrrdk',
+    '.khrrodkdrrrrrrrddk.',
+    '..kdddk..kddddddkk..',
+    '..krkrdk..kkkkkk....',
+    '.khrkrrk............',
+    '.krdkhrk............',
+    'krgk.krdk...........',
+    'kgdk.kggk...........',
+    'kkk..krrk...........',
+    '.....kdk............'
+  ];
+  var scarfColors = {k:'#762138',d:'#ab2339',r:'#e64346',h:'#ff8570',g:'#ffdb8a',o:'#ffbd51'};
+  function drawScarf(pixel) {
+    scarfRows.forEach(function (row,y) {
+      row.replace(/([a-z])\1*/g,function (run,key,x) {
+        pixel(x,y,run.length,1,scarfColors[key]);
+        return run;
+      });
+    });
+  }
+  var scarfSvg = '<svg viewBox="0 0 20 14" shape-rendering="crispEdges" aria-hidden="true">';
+  drawScarf(function (x,y,w,h,color) {
+    scarfSvg += '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="1" fill="'+color+'"/>';
+  });
+  scarfSvg += '</svg>';
+
   function paintStride(canvas, body, kind, phase, amplitude, play, dip) {
     if (!body.complete || !body.naturalWidth) return false;
     var c = canvas.getContext('2d');
@@ -528,6 +585,17 @@
     c.restore();
     c.drawImage(body, sx * tailW, 0, sx * (48 - tailW), sy * tailH, tailW, 0, 48 - tailW, tailH);
     c.drawImage(body, 0, sy * tailH, sx * 48, sy * (30 - tailH), 0, tailH, 48, 30 - tailH);
+    // 在肩部变换内绘制，围巾随步伐和俯身同步。
+    if (canvas.closest && canvas.closest('.has-scarf')) {
+      if (!dog) {
+        drawScarf(function (x,y,w,h,color) { rect(20+x,22+y,w,h,color); });
+      } else {
+      var nx = 25, ny = 18;
+      rect(nx,ny,12,4,'#943548');
+      rect(nx,ny,12,2,'#ed6672');
+      rect(nx+8,ny+2,3,5,'#bd384f');
+      }
+    }
     c.restore();
     if (!playing) return;
     // 线球从前爪下滚出，每次拨动后稍滞后回滚，最后收回。
@@ -614,7 +682,7 @@
     el.innerHTML = '<div class="kairo-floor-shadow"></div>' +
       '<div class="pet-sprite-flip"><img class="kairo-sprite kairo-pet-sprite" alt="" draggable="false">' +
       '<canvas width="96" height="48" aria-hidden="true"></canvas>' +
-      '<span class="pet-scarf" aria-hidden="true"></span></div><span class="actor-bubble"></span>';
+      '<span class="pet-scarf" aria-hidden="true">' + scarfSvg + '</span></div><span class="actor-bubble"></span>';
     var flip = el.querySelector('.pet-sprite-flip');
     var img = flip.querySelector('img');
     var canvas = flip.querySelector('canvas');
@@ -848,6 +916,7 @@
   }
 
   window.WORD_HOUSE_KAIRO = {
+    scarfSvg: scarfSvg,
     ROOM_ASPECT: ROOM_ASPECT,
     DESK_POS: DESK_POS,
     metrics: metrics,

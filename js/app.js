@@ -849,7 +849,7 @@
         avatar.dataset.kind = pet.kind;
         avatar.innerHTML = '<span class="pet-avatar">' +
           '<img class="pet-art kairo-pet-sprite" src="' + spriteSrc + '" alt="" draggable="false">' +
-          '<span class="pet-scarf" aria-hidden="true"></span></span>';
+          '<span class="pet-scarf" aria-hidden="true">' + (KAIRO ? KAIRO.scarfSvg : '') + '</span></span>';
       } else {
         var img = avatar.querySelector('img.kairo-pet-sprite');
         if (img && img.getAttribute('src') !== spriteSrc) img.setAttribute('src', spriteSrc);
@@ -1340,6 +1340,8 @@
   }
 
   function setSupport(entry, pos) {
+    if (pos.offset) entry.offset = pos.offset;
+    else delete entry.offset;
     if (pos.support) entry.support = pos.support;
     else delete entry.support;
     if (furnMap[entry.item].providesSurface) {
@@ -1427,8 +1429,8 @@
     byId('room').classList.toggle('placing-wall', wall);
     byId('placeGuide').hidden = false;
     var source = itemRoom(itemId);
-    var passenger = state.placed.find(function (p) { return p.support === itemId; });
-    byId('placeLabel').textContent = (source && source.id !== state.currentRoom ? '从' + source.name + '搬来' : '') + item.name + (passenger ? ' · 连同' + furnMap[passenger.item].name : wall ? ' · 点墙面挂好' : item.fitsOn ? ' · 点电视柜或地板' : item.placement === 'surface' ? ' · 点桌面或地板' : ' · 点地板摆好');
+    var passengers = state.placed.filter(function (p) { return p.support === itemId; });
+    byId('placeLabel').textContent = (source && source.id !== state.currentRoom ? '从' + source.name + '搬来' : '') + item.name + (passengers.length ? ' · 连同' + passengers.map(function (p) { return furnMap[p.item].name; }).join('、') : wall ? ' · 点墙面挂好' : item.fitsOn ? ' · 点电视柜或地板' : item.placement === 'surface' ? ' · 点桌面或地板' : ' · 点地板摆好');
     byId('placeGhost').innerHTML = KAIRO.renderSpriteHtml(item, state);
     var stage = byId('roomStage');
     previewPlacement(stage.clientWidth * .55, stage.clientHeight * (wall ? .34 : .78));

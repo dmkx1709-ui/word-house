@@ -1,4 +1,4 @@
-const CACHE = 'wordhouse-v29';
+const CACHE = 'wordhouse-v30';
 const FILES = [
   './',
   './index.html',

@@ -43,11 +43,12 @@ test('Placement stays in bounds, avoids window, clock, door, switch and desk, su
         for (const x of [0,.21,.5,.77,.83,1]) for (const y of [0,.23,.4,.74,.98]) {
           const pos = room.findLanding(item,x,y,[],catalog,width,height,id);
           assert.ok(pos,item.id);
-          const {fx,fy} = room.resolvePlacedFreePos(pos,item,[]);
+          const {fx,fy} = room.resolvePlacedFreePos({...pos,room:id},item,[]);
           assert.ok(Math.hypot(fx-pos.fx,fy-pos.fy)<.0001,item.id);
           const t = fy-h*(item.isRug || item.placement==='wall' ? .5 : .88);
           assert.ok(fx>=hw && fx+hw<=1 && t>=0 && t+h<=1,item.id);
           if (!item.isRug) for (const [left,top,right,bottom] of obstacles) {
+            if (pos.support==="desk" && left===obstacles[4][0]) continue;
             assert.ok(fx+hw<=left || fx-hw>=right || t+h<=top || t>=bottom,item.id);
           }
         }
@@ -56,7 +57,7 @@ test('Placement stays in bounds, avoids window, clock, door, switch and desk, su
   }
 });
 
-test('One tabletop slot follows a moved table, a second object stays off it', () => {
+test('Tabletop objects follow a moved table and never overlap', () => {
   for (const item of items.filter(i=>i.placement==='surface')) {
     const table = {item:'f_table',fx:.4,fy:.8};
     const pos = room.findLanding(item,.4,.68,[table],catalog,794,404);
@@ -65,7 +66,9 @@ test('One tabletop slot follows a moved table, a second object stays off it', ()
     assert.equal(room.resolvePlacedFreePos(pos,item,[table]).fx,.41);
     const other = items.find(i=>i.placement==='surface' && i!==item);
     const next = room.findLanding(other,.41,.68,[table,{...pos,item:item.id}],catalog,794,404);
-    assert.ok(next && !next.support);
+    assert.ok(next);
+    if (next.support) assert.ok(Math.abs(next.fx-table.fx)*794 >=
+      (room.itemRenderBox(other,794,404).width+room.itemRenderBox(item,794,404).width)/2);
   }
 });
 
@@ -92,4 +95,21 @@ test('Moving an occupied cabinet from attic to living room accounts for the TV',
     Math.abs(screen.fx-.5) >= .107 + size.width/1588);
   const empty = room.findLanding(cabinet,.5,.83,[{...tv,support:null}],catalog,794,404,'living');
   assert.equal(empty.fx,.5);
+});
+
+test('Breakfast and cactus share a desk or round table across reloads', () => {
+  for (const id of ['main','study','living','attic']) {
+    for (const table of [true,false]) {
+      const entries = table ? [{item:'f_table',fx:.46,fy:.91,room:id}] : [];
+      const x = table ? .46 : .21;
+      for (const [item,dx] of [['f_home_plate',-.035],['f_cactus',.035]]) {
+        const pos = room.findLanding(catalog[item],x+dx,table?.78:.68,entries,catalog,1024,521,id);
+        if (!table && ['living','attic'].includes(id)) { assert.ok(!pos.support); continue; }
+        assert.equal(pos.support,table?'f_table':'desk',id+item);
+        const saved = JSON.parse(JSON.stringify({...pos,item,room:id}));
+        entries.push(saved);
+        assert.equal(room.resolvePlacedFreePos(saved,catalog[item],entries).fx,pos.fx);
+      }
+    }
+  }
 });
